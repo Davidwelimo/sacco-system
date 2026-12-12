@@ -85,6 +85,12 @@ def get_mpesa_till_number():
     return setting.value.strip() if setting and setting.value else ''
 
 
+def get_mpesa_shortcode():
+    setting = Setting.query.filter_by(key='mpesa_business_shortcode').first()
+    val = setting.value.strip() if setting and setting.value else ''
+    return val or get_mpesa_till_number()
+
+
 def is_stk_push_enabled():
     return bool(get_mpesa_till_number())
 
@@ -132,6 +138,8 @@ def trigger_stk_push(
     if not till_number:
         return False, 'No Till Number is configured yet. Set it in Admin Panel once ready.'
 
+    shortcode = get_mpesa_shortcode()
+
     formatted_phone = format_kenya_phone(phone_number)
     if not formatted_phone:
         return False, 'Invalid phone number format. Use 07XXXXXXXX or 2547XXXXXXXX.'
@@ -146,7 +154,7 @@ def trigger_stk_push(
         return False, auth_err
 
     timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
-    password_raw = f'{till_number}{passkey}{timestamp}'.encode('utf-8')
+    password_raw = f'{shortcode}{passkey}{timestamp}'.encode('utf-8')
     password = base64.b64encode(password_raw).decode('utf-8')
 
     env = os.environ.get('MPESA_ENV', 'sandbox').lower()
@@ -154,7 +162,7 @@ def trigger_stk_push(
     stk_url = f'{base_url}/mpesa/stkpush/v1/processrequest'
 
     payload = {
-        'BusinessShortCode': till_number,
+        'BusinessShortCode': shortcode,
         'Password': password,
         'Timestamp': timestamp,
         'TransactionType': 'CustomerBuyGoodsOnline',
@@ -507,6 +515,11 @@ with app.app_context():
         db.session.add(Setting(key='mpesa_till_number', value=''))
         db.session.commit()
 
+    shortcode_setting = Setting.query.filter_by(key='mpesa_business_shortcode').first()
+    if not shortcode_setting:
+        db.session.add(Setting(key='mpesa_business_shortcode', value=''))
+        db.session.commit()
+
 
 @app.route('/')
 def index():
@@ -844,6 +857,31 @@ def update_mpesa_till():
         flash(f'Active M-Pesa Till Number updated to {till_number}. STK Push is now active.')
     else:
         flash('M-Pesa Till Number cleared. STK Push is paused until a Till Number is set.')
+    return redirect(url_for('admin'))
+
+
+@app.route('/admin/mpesa_shortcode', methods=['POST'])
+def update_mpesa_shortcode():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    admin_user = db.session.get(User, session['user_id'])
+    if not admin_user or admin_user.username != 'admin':
+        flash('Unauthorized access.')
+        return redirect(url_for('dashboard'))
+
+    shortcode = (request.form.get('mpesa_business_shortcode') or '').strip()
+    setting = Setting.query.filter_by(key='mpesa_business_shortcode').first()
+    if not setting:
+        setting = Setting(key='mpesa_business_shortcode', value=shortcode)
+        db.session.add(setting)
+    else:
+        setting.value = shortcode
+    db.session.commit()
+
+    if shortcode:
+        flash(f'M-Pesa Store / Business Shortcode updated to {shortcode}.')
+    else:
+        flash('M-Pesa Store / Business Shortcode cleared (will default to Till Number).')
     return redirect(url_for('admin'))
 
 
@@ -1670,6 +1708,7 @@ def admin():
         current_min_weekly=current_min_weekly,
         member_summaries=member_summaries,
         mpesa_till_number=get_mpesa_till_number(),
+        mpesa_business_shortcode=get_mpesa_shortcode(),
     )
 
 
