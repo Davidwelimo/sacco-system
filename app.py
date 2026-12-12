@@ -165,7 +165,7 @@ def trigger_stk_push(
         'BusinessShortCode': shortcode,
         'Password': password,
         'Timestamp': timestamp,
-        'TransactionType': 'CustomerBuyGoodsOnline',
+        'TransactionType': 'CustomerPayBillOnline',
         'Amount': max(1, int(round(float(amount)))),
         'PartyA': formatted_phone,
         'PartyB': till_number,
