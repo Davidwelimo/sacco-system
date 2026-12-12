@@ -189,6 +189,10 @@
                     <h4>Collateral Damage</h4>
                     <p class="stat-value">{{ "%.2f"|format(total_collateral) }} KES</p>
                 </div>
+                <div class="stat-card" style="border-left: 4px solid var(--danger);">
+                    <h4>Total Defaulter Fines</h4>
+                    <p class="stat-value" style="color: var(--danger);">{{ "%.2f"|format(total_fines or 0.0) }} KES</p>
+                </div>
                 <div class="stat-card">
                     <h4>Grand Total (Approved)</h4>
                     <p class="stat-value" style="color: var(--success);">{{ "%.2f"|format(grand_total) }} KES</p>
@@ -206,6 +210,16 @@
                             <button type="submit" style="background-color: var(--primary); white-space: nowrap;">Update Limit</button>
                         </div>
                     </form>
+                    <form action="{{ url_for('update_mpesa_till') }}" method="POST" style="flex: 1; min-width: 280px; margin-bottom: 0;">
+                        <label>Active M-Pesa Till Number (STK Push):</label>
+                        <div style="display: flex; gap: 10px;">
+                            <input type="text" name="mpesa_till_number" value="{{ mpesa_till_number or '' }}" placeholder="Enter Till Number when ready" style="margin-bottom:0;">
+                            <button type="submit" style="background-color: var(--primary); white-space: nowrap;">Save Till</button>
+                        </div>
+                        <small style="color: #64748b; display: block; margin-top: 4px;">
+                            Status: {% if mpesa_till_number %}Active ({{ mpesa_till_number }}){% else %}Not set yet — STK Push stays ready until saved{% endif %}
+                        </small>
+                    </form>
                     <div style="flex: 1; min-width: 280px;">
                         <label>Monthly Financial Reports:</label>
                         <a href="{{ url_for('monthly_report') }}" style="display: inline-block; padding: 0.75rem 1.5rem; background-color: var(--success); color: white; text-decoration: none; border-radius: 4px; font-weight: 600; text-align: center;">View Monthly General Report</a>
@@ -222,6 +236,7 @@
                             <tr>
                                 <th>Username</th>
                                 <th>Email</th>
+                                <th>Package</th>
                                 <th>Weekly Contrib.</th>
                                 <th>Personal Savings</th>
                                 <th>Collateral</th>
@@ -234,6 +249,7 @@
                             <tr>
                                 <td>{{ summary.username }}</td>
                                 <td>{{ summary.email }}</td>
+                                <td>{{ (summary.user.contribution_package or 'weekly')|capitalize }}</td>
                                 <td>{{ "%.2f"|format(summary.weekly_total) }} KES</td>
                                 <td>{{ "%.2f"|format(summary.savings_total) }} KES</td>
                                 <td>{{ "%.2f"|format(summary.collateral_total) }} KES</td>
@@ -241,7 +257,7 @@
                                 <td><span style="color: var(--success); font-weight: 600;">Active</span></td>
                             </tr>
                             {% else %}
-                            <tr><td colspan="7" style="text-align:center;">No member summaries available.</td></tr>
+                            <tr><td colspan="8" style="text-align:center;">No member summaries available.</td></tr>
                             {% endfor %}
                         </tbody>
                     </table>
@@ -257,8 +273,7 @@
                             <tr>
                                 <th>ID</th>
                                 <th>Date</th>
-                                <th>Sender</th>
-                                <th>Recipient</th>
+                                <th>Member</th>
                                 <th>Amount</th>
                                 <th>Status</th>
                                 <th>Actions</th>
@@ -269,8 +284,7 @@
                             <tr>
                                 <td>{{ wt.id }}</td>
                                 <td>{{ wt.date_made.strftime('%Y-%m-%d %H:%M') if wt.date_made else 'N/A' }}</td>
-                                <td>{{ wt.sender.username if wt.sender else 'N/A' }}</td>
-                                <td>{{ wt.recipient.username if wt.recipient else 'N/A' }}</td>
+                                <td>{{ wt.user.username if wt.user else 'N/A' }}</td>
                                 <td>{{ wt.amount }} KES</td>
                                 <td>{{ wt.status }}</td>
                                 <td>
@@ -285,7 +299,7 @@
                                 </td>
                             </tr>
                             {% else %}
-                            <tr><td colspan="7" style="text-align:center;">No pending wallet transfers found.</td></tr>
+                            <tr><td colspan="6" style="text-align:center;">No pending wallet transfers found.</td></tr>
                             {% endfor %}
                         </tbody>
                     </table>
@@ -346,13 +360,14 @@
                 <div class="table-responsive">
                     <table>
                         <thead>
-                            <tr><th>ID</th><th>Date</th><th>Type</th><th>Amount</th><th>Status</th><th>Action</th></tr>
+                            <tr><th>ID</th><th>Date</th><th>Member</th><th>Type</th><th>Amount</th><th>Status</th><th>Action</th></tr>
                         </thead>
                         <tbody>
                             {% for c in all_contribs %}
                             <tr>
                                 <td>{{ c.id }}</td>
                                 <td>{{ c.date_made.strftime('%Y-%m-%d %H:%M') }}</td>
+                                <td>{{ c.user.username if c.user else 'N/A' }}</td>
                                 <td>{{ c.account_type }}</td>
                                 <td>{{ c.amount }} KES</td>
                                 <td>{{ c.status }}</td>

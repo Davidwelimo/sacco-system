@@ -5,117 +5,378 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Member Dashboard - SACCO</title>
     <style>
-        :root { 
-            --primary: #1e3a8a; 
-            --success: #059669; 
-            --danger: #dc2626; 
-            --bg: #f8fafc; 
-            --card-bg: #ffffff; 
-            --text: #1e293b; 
-            --border: #e2e8f0;
-            --sidebar-bg: #1e293b;
-            --sidebar-hover: #334155;
+        :root {
+            --primary: #991b1b;
+            --primary-hover: #7f1d1d;
+            --success: #047857;
+            --danger: #dc2626;
+            --right-bg: #991b1b;
+            --right-header-bg: #7f1d1d;
+            --card-bg: #fffbf5;
+            --card-border: #fed7aa;
+            --text: #1c1917;
+            --muted: #57534e;
+            --border: #e7e5e4;
+            --sidebar-bg: #4b5563;
+            --nav-btn-bg: #0891b2;
+            --nav-btn-hover: #0e7490;
+            --nav-btn-active: #155e75;
         }
         * { box-sizing: border-box; }
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--bg); color: var(--text); margin: 0; padding: 0; display: flex; height: 100vh; overflow: hidden; }
-        
-        /* Sidebar Styles */
-        .sidebar { width: 260px; background-color: var(--sidebar-bg); color: white; display: flex; flex-direction: column; justify-content: space-between; flex-shrink: 0; }
-        .sidebar-brand { padding: 1.5rem; font-size: 1.2rem; font-weight: bold; border-bottom: 1px solid #334155; display: flex; align-items: center; gap: 10px; }
-        .sidebar-menu { list-style: none; padding: 0; margin: 0; }
-        .sidebar-menu li a { display: block; padding: 1rem 1.5rem; color: #cbd5e1; text-decoration: none; transition: 0.2s; font-size: 0.95rem; }
-        .sidebar-menu li a:hover, .sidebar-menu li a.active { background-color: var(--sidebar-hover); color: white; border-left: 4px solid #3b82f6; }
-        .sidebar-footer { padding: 1.5rem; border-top: 1px solid #334155; }
-        .sidebar-footer a { color: #f87171; text-decoration: none; font-weight: 500; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--right-bg);
+            color: var(--text);
+            margin: 0;
+            padding: 0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
 
-        /* Profile Widget in Sidebar */
-        .sidebar-profile { padding: 1.25rem 1.5rem; border-bottom: 1px solid #334155; display: flex; align-items: center; gap: 12px; }
-        .sidebar-avatar { width: 45px; height: 45px; border-radius: 50%; object-fit: cover; border: 2px solid #3b82f6; background-color: #334155; display: flex; align-items: center; justify-content: center; font-weight: bold; color: white; font-size: 1.1rem; }
-        .sidebar-user-info h4 { margin: 0; font-size: 0.9rem; color: white; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
-        .sidebar-user-info span { font-size: 0.75rem; color: #94a3b8; }
-        .avatar-upload-btn { font-size: 0.75rem; color: #38bdf8; text-decoration: none; margin-top: 2px; display: inline-block; }
+        /* Left Grey Sidebar */
+        .sidebar {
+            width: 265px;
+            background-color: var(--sidebar-bg);
+            color: #f9fafb;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            flex-shrink: 0;
+            overflow-y: auto;
+        }
+        .sidebar-brand {
+            padding: 1.35rem 1.5rem;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-bottom: 1px solid #6b7280;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #ffffff;
+        }
+        .sidebar-profile {
+            padding: 1.15rem 1.5rem;
+            border-bottom: 1px solid #6b7280;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .sidebar-avatar {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid #67e8f9;
+            background-color: #374151;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: #ffffff;
+            font-size: 1.1rem;
+            flex-shrink: 0;
+        }
+        .sidebar-user-info h4 {
+            margin: 0;
+            font-size: 0.92rem;
+            color: #ffffff;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 155px;
+        }
+        .sidebar-user-info span { font-size: 0.75rem; color: #d1d5db; }
+        .avatar-upload-btn {
+            font-size: 0.75rem;
+            color: #fde68a;
+            text-decoration: none;
+            margin-top: 2px;
+            display: inline-block;
+        }
         .avatar-upload-btn:hover { text-decoration: underline; }
 
-        /* Main Content Wrapper */
-        .main-content { flex: 1; display: flex; flex-direction: column; overflow-y: auto; }
-        header { background-color: white; color: var(--text); padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
-        header h2 { margin: 0; font-size: 1.3rem; color: var(--primary); }
-        header div a { color: var(--primary); text-decoration: none; margin-left: 15px; font-weight: 600; font-size: 0.9rem; }
-        header div a:hover { text-decoration: underline; }
+        /* Cyan Blue Left Navigation Buttons with High-Visibility White Text */
+        .sidebar-menu {
+            list-style: none;
+            padding: 0.85rem 1rem;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+        .sidebar-menu li a,
+        .sidebar-menu li button.nav-tab-btn {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            text-align: left;
+            background-color: var(--nav-btn-bg);
+            border: 1px solid #67e8f9;
+            border-radius: 6px;
+            padding: 0.75rem 1rem;
+            color: #ffffff;
+            text-decoration: none;
+            transition: background-color 0.2s, transform 0.1s;
+            font-size: 0.9rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+        }
+        .sidebar-menu li a:hover,
+        .sidebar-menu li button.nav-tab-btn:hover {
+            background-color: var(--nav-btn-hover);
+            color: #ffffff;
+        }
+        .sidebar-menu li button.nav-tab-btn.active {
+            background-color: var(--nav-btn-active);
+            color: #ffffff;
+            border: 2px solid #cffafe;
+            box-shadow: inset 0 0 0 1px #cffafe;
+        }
+        .sidebar-footer {
+            padding: 1.25rem 1.5rem;
+            border-top: 1px solid #6b7280;
+        }
+        .sidebar-footer a { color: #fca5a5; text-decoration: none; font-weight: 600; }
+
+        /* Right Side Red Main Content Area */
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            background-color: var(--right-bg);
+            position: relative;
+        }
+        header {
+            background-color: var(--right-header-bg);
+            color: #ffffff;
+            padding: 0.9rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #b91c1c;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+            gap: 12px;
+        }
+        .header-left { display: flex; align-items: center; gap: 12px; }
+        header h2 { margin: 0; font-size: 1.25rem; color: #ffffff; }
+        header div.header-links a {
+            color: #fef08a;
+            text-decoration: none;
+            margin-left: 15px;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+        header div.header-links a:hover { text-decoration: underline; }
+
+        /* Top-Left Red Notification Bell (Only rendered when unread announcements exist) */
+        .top-left-notif-wrap {
+            position: fixed;
+            top: 12px;
+            left: 278px;
+            z-index: 950;
+        }
+        .notif-bell-btn {
+            background: #dc2626;
+            color: #ffffff;
+            border: 2px solid #fecaca;
+            border-radius: 999px;
+            padding: 0.35rem 0.7rem;
+            font-size: 0.95rem;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+        }
+        .notif-bell-btn:hover { background: #b91c1c; }
+        .notif-badge {
+            background: #ffffff;
+            color: #dc2626;
+            font-size: 0.72rem;
+            padding: 1px 6px;
+            border-radius: 999px;
+            font-weight: 800;
+        }
 
         .container { max-width: 1200px; margin: 2rem auto; padding: 0 2rem; width: 100%; }
-        .alert { background: #dbeafe; border-left: 4px solid var(--primary); padding: 10px 15px; margin-bottom: 1.5rem; border-radius: 4px; color: #1e40af; }
-        
-        .balances-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
-        .balance-card { background: var(--card-bg); padding: 1.25rem; border-radius: 8px; border: 1px solid var(--border); box-shadow: 0 1px 3px rgba(0,0,0,0.05); text-align: left; }
-        .balance-card h4 { margin: 0 0 0.5rem 0; color: #64748b; font-size: 0.85rem; text-transform: uppercase; }
-        .balance-card p { margin: 0; font-size: 1.4rem; font-weight: 700; color: var(--primary); }
-        .balance-card.wallet-highlight { border-left: 4px solid var(--success); }
-        .balance-card.wallet-highlight p { color: var(--success); }
-        
-        .section-box { background: var(--card-bg); padding: 1.5rem; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 2rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
-        h3 { color: var(--primary); margin-top: 0; font-size: 1.1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.75rem; }
-        
+        .alert {
+            background: #fff7ed;
+            border-left: 4px solid #c2410c;
+            padding: 10px 15px;
+            margin-bottom: 1.5rem;
+            border-radius: 4px;
+            color: #7c2d12;
+        }
+        .fine-banner {
+            background: #fef2f2;
+            border-left: 4px solid var(--danger);
+            padding: 10px 15px;
+            margin-bottom: 1rem;
+            border-radius: 4px;
+            color: #991b1b;
+            font-size: 0.9rem;
+        }
+        .ontime-banner {
+            background: #ecfdf5;
+            border-left: 4px solid var(--success);
+            padding: 10px 15px;
+            margin-bottom: 1rem;
+            border-radius: 4px;
+            color: #065f46;
+            font-size: 0.9rem;
+        }
+
+        /* Matching Warm Cream & Soft Blush Grids with High-Contrast Dark Text */
+        .balances-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+        .balance-card {
+            background: var(--card-bg);
+            padding: 1.25rem;
+            border-radius: 8px;
+            border: 1px solid var(--card-border);
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.16);
+            text-align: left;
+        }
+        .balance-card h4 {
+            margin: 0 0 0.5rem 0;
+            color: #7c2d12;
+            font-size: 0.82rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .balance-card p {
+            margin: 0;
+            font-size: 1.4rem;
+            font-weight: 800;
+            color: #1c1917;
+        }
+        .balance-card.wallet-highlight {
+            background: #fff1f2;
+            border: 1px solid #fecdd3;
+            border-left: 5px solid #be123c;
+        }
+        .balance-card.wallet-highlight p { color: #881337; }
+
+        .section-box {
+            background: var(--card-bg);
+            padding: 1.5rem;
+            border-radius: 8px;
+            border: 1px solid var(--card-border);
+            margin-bottom: 2rem;
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.16);
+            color: var(--text);
+        }
+        h3 {
+            color: #7f1d1d;
+            margin-top: 0;
+            font-size: 1.1rem;
+            border-bottom: 1px solid #fed7aa;
+            padding-bottom: 0.75rem;
+        }
+
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; }
+
         .table-responsive { width: 100%; overflow-x: auto; }
         table { width: 100%; border-collapse: collapse; margin-top: 1rem; white-space: nowrap; }
-        th, td { padding: 0.75rem; text-align: left; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
-        th { background-color: #f1f5f9; color: #334155; font-weight: 600; }
-        
-        button { padding: 0.75rem 1.25rem; border-radius: 4px; border: none; font-weight: 600; cursor: pointer; color: white; background-color: var(--primary); transition: background 0.2s; }
-        button:hover { background-color: #1d4ed8; }
-        
-        input, select, textarea { width: 100%; padding: 0.75rem; border: 1px solid var(--border); border-radius: 4px; margin-bottom: 1rem; font-family: inherit; font-size: 0.9rem; }
-        label { display: block; margin-bottom: 0.4rem; font-weight: 500; font-size: 0.9rem; color: #334155; }
+        th, td { padding: 0.75rem; text-align: left; border-bottom: 1px solid #e7e5e4; font-size: 0.9rem; color: #1c1917; }
+        th { background-color: #ffedd5; color: #7c2d12; font-weight: 600; }
 
-        /* Modal Styles for Profile Picture Upload */
-        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); align-items: center; justify-content: center; }
-        .modal-content { background-color: white; padding: 2rem; border-radius: 8px; width: 100%; max-width: 400px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
-        .close-modal { float: right; font-size: 1.5rem; font-weight: bold; cursor: pointer; color: #64748b; }
+        button.action-btn {
+            padding: 0.75rem 1.25rem;
+            border-radius: 4px;
+            border: none;
+            font-weight: 600;
+            cursor: pointer;
+            color: #ffffff;
+            background-color: var(--primary);
+            transition: background 0.2s;
+        }
+        button.action-btn:hover { background-color: var(--primary-hover); }
+
+        input, select, textarea {
+            width: 100%;
+            padding: 0.75rem;
+            border: 1px solid #d6d3d1;
+            border-radius: 4px;
+            margin-bottom: 1rem;
+            font-family: inherit;
+            font-size: 0.9rem;
+            color: var(--text);
+            background-color: #ffffff;
+        }
+        label {
+            display: block;
+            margin-bottom: 0.4rem;
+            font-weight: 600;
+            font-size: 0.9rem;
+            color: #292524;
+        }
+
+        /* Modals */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.55);
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+        .modal-content {
+            background-color: var(--card-bg);
+            color: var(--text);
+            padding: 2rem;
+            border-radius: 8px;
+            width: 100%;
+            max-width: 560px;
+            max-height: 85vh;
+            overflow-y: auto;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+        }
+        .close-modal {
+            float: right;
+            font-size: 1.5rem;
+            font-weight: bold;
+            cursor: pointer;
+            color: #57534e;
+        }
         .close-modal:hover { color: var(--text); }
-    
+
         @media (max-width: 768px) {
-            body {
-                flex-direction: column !important;
-                height: auto !important;
-                overflow: auto !important;
-            }
-            .sidebar {
-                width: 100% !important;
-                height: auto !important;
-            }
-            .main-content {
-                height: auto !important;
-                overflow-y: visible !important;
-            }
-            .container {
-                padding: 0 1rem !important;
-                margin: 1rem auto !important;
-            }
-            header {
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 10px;
-                padding: 1rem;
-            }
-            header div {
-                margin-left: 0 !important;
-            }
-            .balances-grid {
-                grid-template-columns: 1fr !important;
-            }
+            body { flex-direction: column !important; height: auto !important; overflow: auto !important; }
+            .sidebar { width: 100% !important; height: auto !important; }
+            .main-content { height: auto !important; overflow-y: visible !important; }
+            .top-left-notif-wrap { position: static; margin-bottom: 8px; }
+            .container { padding: 0 1rem !important; margin: 1rem auto !important; }
+            header { flex-direction: column; align-items: flex-start; gap: 10px; padding: 1rem; }
+            header div.header-links { margin-left: 0 !important; }
+            .balances-grid { grid-template-columns: 1fr !important; }
         }
     </style>
 </head>
 <body>
 
-    <!-- Left Dark Sidebar -->
+    <!-- Left Grey Sidebar -->
     <div class="sidebar">
         <div>
             <div class="sidebar-brand">
                 <span>🏛️ SACCO Portal</span>
             </div>
-            
-            <!-- User Profile Widget in Sidebar -->
+
             <div class="sidebar-profile">
                 {% if user.profile_pic %}
                     <img src="{{ url_for('static', filename=user.profile_pic) }}" alt="Avatar" class="sidebar-avatar">
@@ -132,7 +393,13 @@
             </div>
 
             <ul class="sidebar-menu">
-                <li><a href="{{ url_for('dashboard') }}" class="active">Dashboard</a></li>
+                <li><button type="button" class="nav-tab-btn active" data-tab="tab-dashboard" onclick="switchTab('tab-dashboard', this)">Dashboard</button></li>
+                <li><button type="button" class="nav-tab-btn" data-tab="tab-contribute" onclick="switchTab('tab-contribute', this)">Make Contribution</button></li>
+                <li><button type="button" class="nav-tab-btn" data-tab="tab-ministatement" onclick="switchTab('tab-ministatement', this)">Mini Statement</button></li>
+                <li><button type="button" class="nav-tab-btn" data-tab="tab-wallet" onclick="switchTab('tab-wallet', this)">Top Up Wallet</button></li>
+                <li><button type="button" class="nav-tab-btn" data-tab="tab-loans" onclick="switchTab('tab-loans', this)">Loans</button></li>
+                <li><button type="button" class="nav-tab-btn" data-tab="tab-broadcast" onclick="switchTab('tab-broadcast', this)">Broadcast Announcement</button></li>
+                <li><button type="button" class="nav-tab-btn" data-tab="tab-security" onclick="switchTab('tab-security', this)">Account Security</button></li>
                 <li><a href="{{ url_for('profile') }}">Profile Settings</a></li>
                 <li><a href="{{ url_for('change_password') }}">Change Password</a></li>
                 {% if user.role in ['System Admin', 'Chairman', 'Finance', 'HR & Secretary Manager', 'ICT Director'] %}
@@ -145,16 +412,27 @@
         </div>
     </div>
 
-    <!-- Main Content Area -->
+    <!-- Right Red Content Area -->
     <div class="main-content">
+        {% if has_unread_announcements %}
+        <div id="top-left-notif-wrap" class="top-left-notif-wrap">
+            <button type="button" id="unreadBellBtn" class="notif-bell-btn" onclick="openAnnouncementsModal()" title="Unread Announcements">
+                <span>🔔</span>
+                <span class="notif-badge" id="unreadBadge">{{ unread_count }}</span>
+            </button>
+        </div>
+        {% endif %}
+
         <header>
-            <h2>Welcome, {{ user.username }} ({{ user.role }})</h2>
-            <div>
+            <div class="header-left">
+                <h2>Welcome, {{ user.username }} ({{ user.role }})</h2>
+            </div>
+            <div class="header-links">
                 <a href="{{ url_for('change_password') }}">Change Password</a>
                 {% if user.role in ['System Admin', 'Chairman', 'Finance', 'HR & Secretary Manager', 'ICT Director'] %}
                 <a href="{{ url_for('admin') }}">Admin Panel</a>
                 {% endif %}
-                <a href="{{ url_for('logout') }}" style="color: var(--danger);">Logout</a>
+                <a href="{{ url_for('logout') }}" style="color: #fca5a5;">Logout</a>
             </div>
         </header>
 
@@ -167,176 +445,320 @@
               {% endif %}
             {% endwith %}
 
-            <div class="balances-grid">
-                <div class="balance-card wallet-highlight">
-                    <h4>Wallet Balance</h4>
-                    <p>{{ user.wallet_balance }} KES</p>
-                </div>
-                <div class="balance-card">
-                    <h4>Weekly Balance</h4>
-                    <p>{{ user.weekly_balance }} KES</p>
-                </div>
-                <div class="balance-card">
-                    <h4>Personal Savings</h4>
-                    <p>{{ user.savings_balance }} KES</p>
-                </div>
-                <div class="balance-card">
-                    <h4>Loan Repayment</h4>
-                    <p>{{ user.loan_repayment_balance }} KES</p>
-                </div>
-                <div class="balance-card">
-                    <h4>Collateral Damage</h4>
-                    <p>{{ user.collateral_balance }} KES</p>
-                </div>
-            </div>
-
-            <!-- Account Security Section -->
-            <div class="section-box" style="border-left: 4px solid #3b82f6;">
-                <h3>Account Security</h3>
-                <p style="font-size: 0.9rem; color: #64748b; margin-top: 0;">Update your password regularly to keep your account safe.</p>
-                <a href="{{ url_for('change_password') }}" style="display: inline-block;"><button type="button">Change Password</button></a>
-            </div>
-
-            <!-- Top Up Wallet Section -->
-            <div class="section-box" style="border-left: 4px solid var(--success);">
-                <h3>Top Up Wallet</h3>
-                <p style="font-size: 0.9rem; color: #64748b; margin-top: 0;">Add funds to your internal wallet for quick, instant contributions.</p>
-                <form action="{{ url_for('top_up_wallet') }}" method="POST">
-                    <label>Top-Up Amount (KES):</label>
-                    <input type="number" step="0.01" name="amount" placeholder="Enter amount to top up" required>
-                    <button type="submit" style="background-color: var(--success);">Top Up Wallet</button>
-                </form>
-            </div>
-
-            <!-- Open to all members to broadcast announcements -->
-            <div class="section-box" style="border-left: 4px solid var(--primary);">
-                <h3>Broadcast Announcement</h3>
-                <p style="font-size: 0.9rem; color: #64748b; margin-top: 0;">As a member, you can publish announcements visible to all system accounts and attach files.</p>
-                <form action="{{ url_for('publish_announcement') }}" method="POST" enctype="multipart/form-data">
-                    <input type="text" name="title" placeholder="Announcement Title" required>
-                    <textarea name="content" rows="3" placeholder="Announcement Content" required></textarea>
-                    <label style="font-size: 0.85rem; color: #64748b;">Attach Document (PDF, Word, Image):</label>
-                    <input type="file" name="file">
-                    <button type="submit">Publish Announcement</button>
-                </form>
-            </div>
-
-            <div class="section-box">
-                <h3>Make Contribution</h3>
-                <form action="{{ url_for('contribute') }}" method="POST">
-                    <label>Account Type:</label>
-                    <select name="account_type" required>
-                        <option value="Weekly Contribution">Weekly Contribution (Min: {{ min_amount }} KES)</option>
-                        <option value="Personal Savings">Personal Savings</option>
-                        <option value="Loan Repayment">Loan Repayment</option>
-                        <option value="Collateral Damage">Collateral Damage</option>
-                    </select>
-                    <label>Payment Method:</label>
-                    <select name="payment_method">
-                        <option value="Mpesa">Mpesa</option>
-                        <option value="Bank">Bank</option>
-                        <option value="Cash">Cash</option>
-                        <option value="Wallet">Wallet (Instant Approval)</option>
-                    </select>
-                    <label>Amount (KES):</label>
-                    <input type="number" step="0.01" name="amount" placeholder="Enter amount" required>
-                    <button type="submit">Submit Contribution</button>
-                </form>
-            </div>
-
-            <div class="section-box">
-                <h3>Request Loan</h3>
-                <form action="{{ url_for('request_loan') }}" method="POST">
-                    <label>Loan Amount (KES):</label>
-                    <input type="number" step="0.01" name="amount" placeholder="Enter loan amount" required>
-                    <button type="submit">Submit Loan Request</button>
-                </form>
-            </div>
-
-            <div class="section-box">
-                <h3>My Loan Statements</h3>
-                <div class="table-responsive">
-                    <table>
-                        <tr><th>Date Submitted</th><th>Borrowed Amount</th><th>Paid So Far</th><th>Remaining Balance</th><th>Status</th></tr>
-                        {% for loan in loans %}
-                        <tr>
-                            <td>{{ loan.date_submitted.strftime('%Y-%m-%d %H:%M') }}</td>
-                            <td>{{ loan.amount }} KES</td>
-                            <td>{{ loan.paid_so_far }} KES</td>
-                            <td>{{ loan.remaining_balance }} KES</td>
-                            <td>{{ loan.status }}</td>
-                        </tr>
-                        {% else %}
-                        <tr><td colspan="5" style="text-align:center; color: #64748b;">No loan statements available.</td></tr>
-                        {% endfor %}
-                    </table>
-                </div>
-            </div>
-
-            <div class="section-box">
-                <h3>Contribution History</h3>
-                <div class="table-responsive">
-                    <table>
-                        <tr><th>Date</th><th>Type</th><th>Method</th><th>Amount</th><th>Status</th></tr>
-                        {% for c in contributions %}
-                        <tr>
-                            <td>{{ c.date_made.strftime('%Y-%m-%d %H:%M') }}</td>
-                            <td>{{ c.account_type }}</td>
-                            <td>{{ c.payment_method }}</td>
-                            <td>{{ c.amount }} KES</td>
-                            <td>{{ c.status }}</td>
-                        </tr>
-                        {% else %}
-                        <tr><td colspan="5" style="text-align:center; color: #64748b;">No contributions found.</td></tr>
-                        {% endfor %}
-                    </table>
-                </div>
-            </div>
-
-            <div class="section-box">
-                <h3>Announcements</h3>
-                {% for a in announcements %}
-                    <div style="border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 12px;">
-                        <h4 style="margin: 0 0 5px 0; color: var(--primary);">{{ a.title }}</h4>
-                        <p style="margin: 0 0 8px 0;">{{ a.content }}</p>
-                        {% if a.file_path %}
-                            <p style="margin: 0 0 8px 0;"><a href="{{ url_for('static', filename=a.file_path) }}" target="_blank" style="color: var(--primary); font-weight: 600; text-decoration: underline;">📄 View Attached Document</a></p>
-                        {% endif %}
-                        <small style="color: #64748b;">Posted on: {{ a.date_posted.strftime('%Y-%m-%d %H:%M') }}</small>
+            <!-- 1. Dashboard Tab: Only Accounts + Contribution Package -->
+            <div id="tab-dashboard" class="tab-panel active">
+                <div class="balances-grid">
+                    <div class="balance-card wallet-highlight">
+                        <h4>Wallet Balance</h4>
+                        <p>{{ "%.2f"|format(user.wallet_balance or 0.0) }} KES</p>
                     </div>
-                {% else %}
-                    <p style="color: #64748b; margin: 0;">No announcements yet.</p>
-                {% endfor %}
+                    <div class="balance-card">
+                        <h4>Weekly Balance</h4>
+                        <p>{{ "%.2f"|format(user.weekly_balance or 0.0) }} KES</p>
+                    </div>
+                    <div class="balance-card">
+                        <h4>Personal Savings</h4>
+                        <p>{{ "%.2f"|format(user.savings_balance or 0.0) }} KES</p>
+                    </div>
+                    <div class="balance-card">
+                        <h4>Loan Repayment</h4>
+                        <p>{{ "%.2f"|format(user.loan_repayment_balance or 0.0) }} KES</p>
+                    </div>
+                    <div class="balance-card">
+                        <h4>Collateral Damage</h4>
+                        <p>{{ "%.2f"|format(user.collateral_balance or 0.0) }} KES</p>
+                    </div>
+                </div>
+
+                <div class="section-box" style="border-left: 5px solid var(--primary);">
+                    <h3>Contribution Package</h3>
+                    <p style="font-size: 0.9rem; color: var(--muted); margin-top: 0;">
+                        Current Package: <strong>{{ (user.contribution_package or 'weekly')|capitalize }}</strong>.
+                        Weekly rate is 150 KES/week + 50 KES collateral every 2 weeks.
+                        Fines: 50 KES after Sunday 11:59 PM (weekly) or 150 KES after month-end 11:59 PM (monthly).
+                    </p>
+
+                    <div id="deadline-countdown-box" style="background: #fff7ed; border: 1px solid #fed7aa; border-radius: 6px; padding: 12px 15px; margin-bottom: 1rem;">
+                        <div style="font-size: 0.85rem; color: #9a3412; font-weight: 600;">
+                            Next Due Date ({{ deadline_info.deadline_display }}):
+                        </div>
+                        <div id="countdown-timer" style="font-size: 1.35rem; font-weight: 700; color: var(--primary); margin-top: 4px; font-variant-numeric: tabular-nums;">
+                            {% if deadline_info.within_24h %}
+                                00h : 00m : 00s
+                            {% else %}
+                                {{ deadline_info.days_left }} {{ 'day' if deadline_info.days_left == 1 else 'days' }} left
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    {% if is_late_status %}
+                    <div class="fine-banner">
+                        Deadline passed for your current schedule — an applicable fine of <strong>{{ "%.2f"|format(current_fine) }} KES</strong> applies to new package contributions.
+                    </div>
+                    {% else %}
+                    <div class="ontime-banner">
+                        You are currently within the contribution window (no deadline fine active).
+                    </div>
+                    {% endif %}
+
+                    {% if not can_change_pkg and pkg_lock_until %}
+                    <div class="fine-banner" style="background: #fffbeb; border-left-color: #d97706; color: #92400e;">
+                        Package selection is locked until the month completes. You can change it after <strong>{{ pkg_lock_until.strftime('%Y-%m-%d %H:%M') }}</strong>.
+                    </div>
+                    {% endif %}
+
+                    <form action="{{ url_for('set_package') }}" method="POST" style="display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end;">
+                        <div style="flex: 1; min-width: 220px;">
+                            <label for="package">Choose Package:</label>
+                            <select id="package" name="package" style="margin-bottom: 0;" {% if not can_change_pkg %}disabled{% endif %}>
+                                <option value="weekly" {% if (user.contribution_package or 'weekly') == 'weekly' %}selected{% endif %}>Weekly Payment</option>
+                                <option value="monthly" {% if user.contribution_package == 'monthly' %}selected{% endif %}>End-of-Month Accumulated Payment</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="action-btn" {% if not can_change_pkg %}disabled style="opacity: 0.6; cursor: not-allowed;"{% endif %}>Save Package</button>
+                    </form>
+                </div>
             </div>
+
+            <!-- 2. Make Contribution Tab -->
+            <div id="tab-contribute" class="tab-panel">
+                <div class="section-box">
+                    <h3>Make Contribution</h3>
+                    <form action="{{ url_for('contribute') }}" method="POST">
+                        <label>Account Type:</label>
+                        <select name="account_type" required>
+                            <option value="Package Contribution">Package Contribution (Auto-splits Weekly, Collateral, Fine &amp; Extra to Wallet)</option>
+                            <option value="Weekly Contribution">Weekly Contribution (Min: {{ min_amount }} KES)</option>
+                            <option value="Personal Savings">Personal Savings</option>
+                            <option value="Loan Repayment">Loan Repayment</option>
+                            <option value="Collateral Damage">Collateral Damage</option>
+                        </select>
+                        <label>Number of Weeks Covered (for Package / Weekly splits):</label>
+                        <input type="number" min="1" step="1" name="weeks_count" value="1" required>
+                        <label>Payment Method:</label>
+                        <select name="payment_method">
+                            <option value="Mpesa">Mpesa</option>
+                            <option value="Bank">Bank</option>
+                            <option value="Cash">Cash</option>
+                            <option value="Wallet">Wallet (Instant Deduction)</option>
+                        </select>
+                        <label>M-Pesa Phone Number (for STK Push):</label>
+                        <input type="text" name="mpesa_phone" value="{{ user.phone_number or '' }}" placeholder="e.g. 0712345678">
+                        <label style="display: flex; align-items: center; gap: 8px; margin-bottom: 1rem;">
+                            <input type="checkbox" name="use_stk" value="1" checked style="width: auto; margin-bottom: 0;">
+                            Prompt M-Pesa PIN on my phone (STK Push)
+                        </label>
+                        <label>Amount (KES):</label>
+                        <input type="number" step="0.01" name="amount" placeholder="Enter amount" required>
+                        <button type="submit" class="action-btn">Submit Contribution</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- 3. Mini Statement Tab (Request by Period from Current Time) -->
+            <div id="tab-ministatement" class="tab-panel">
+                <div class="section-box" style="border-left: 5px solid var(--primary);">
+                    <h3>Request Mini Statement</h3>
+                    <p style="font-size: 0.9rem; color: var(--muted); margin-top: 0;">
+                        Select a period from the current time to view or export your payment history on demand.
+                    </p>
+                    <form action="{{ url_for('mini_statement') }}" method="GET" style="display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end;">
+                        <div style="flex: 1; min-width: 220px;">
+                            <label for="statement_period">Select Period (from current time):</label>
+                            <select id="statement_period" name="period" style="margin-bottom: 0;">
+                                <option value="1m">1 Month</option>
+                                <option value="2m">2 Months</option>
+                                <option value="4m">4 Months</option>
+                                <option value="6m">6 Months</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="action-btn">View Mini Statement</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- 4. Top Up Wallet Tab -->
+            <div id="tab-wallet" class="tab-panel">
+                <div class="section-box" style="border-left: 5px solid var(--success);">
+                    <h3>Top Up Wallet</h3>
+                    <p style="font-size: 0.9rem; color: var(--muted); margin-top: 0;">Add funds to your internal wallet for quick, instant contributions.</p>
+                    <form action="{{ url_for('top_up_wallet') }}" method="POST">
+                        <label>Top-Up Amount (KES):</label>
+                        <input type="number" step="0.01" name="amount" placeholder="Enter amount to top up" required>
+                        <label>M-Pesa Phone Number (for STK Push):</label>
+                        <input type="text" name="mpesa_phone" value="{{ user.phone_number or '' }}" placeholder="e.g. 0712345678">
+                        <label style="display: flex; align-items: center; gap: 8px; margin-bottom: 1rem;">
+                            <input type="checkbox" name="use_stk" value="1" checked style="width: auto; margin-bottom: 0;">
+                            Prompt M-Pesa PIN on my phone (STK Push)
+                        </label>
+                        <button type="submit" class="action-btn" style="background-color: var(--success);">Top Up Wallet</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- 5. Loans Tab (Request Loan + My Loan Statements) -->
+            <div id="tab-loans" class="tab-panel">
+                <div class="section-box">
+                    <h3>Request Loan</h3>
+                    <form action="{{ url_for('request_loan') }}" method="POST">
+                        <label>Loan Amount (KES):</label>
+                        <input type="number" step="0.01" name="amount" placeholder="Enter loan amount" required>
+                        <label>Reason (Optional):</label>
+                        <input type="text" name="reason" placeholder="Reason for loan request">
+                        <button type="submit" class="action-btn">Submit Loan Request</button>
+                    </form>
+                </div>
+
+                <div class="section-box">
+                    <h3>My Loan Statements</h3>
+                    <div class="table-responsive">
+                        <table>
+                            <tr><th>Date Submitted</th><th>Borrowed Amount</th><th>Paid So Far</th><th>Remaining Balance</th><th>Status</th></tr>
+                            {% for loan in loans %}
+                            <tr>
+                                <td>{{ loan.date_submitted.strftime('%Y-%m-%d %H:%M') }}</td>
+                                <td>{{ loan.amount }} KES</td>
+                                <td>{{ loan.paid_so_far }} KES</td>
+                                <td>{{ loan.remaining_balance }} KES</td>
+                                <td>{{ loan.status }}</td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="5" style="text-align:center; color: var(--muted);">No loan statements available.</td></tr>
+                            {% endfor %}
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 6. Broadcast Announcement Tab -->
+            <div id="tab-broadcast" class="tab-panel">
+                <div class="section-box" style="border-left: 5px solid var(--primary);">
+                    <h3>Broadcast Announcement</h3>
+                    <p style="font-size: 0.9rem; color: var(--muted); margin-top: 0;">Publish announcements visible to all system accounts and attach files.</p>
+                    <form action="{{ url_for('publish_announcement') }}" method="POST" enctype="multipart/form-data">
+                        <input type="text" name="title" placeholder="Announcement Title" required>
+                        <textarea name="content" rows="3" placeholder="Announcement Content" required></textarea>
+                        <label style="font-size: 0.85rem; color: var(--muted);">Attach Document (PDF, Word, Image):</label>
+                        <input type="file" name="file">
+                        <button type="submit" class="action-btn">Publish Announcement</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- 7. Account Security Tab -->
+            <div id="tab-security" class="tab-panel">
+                <div class="section-box" style="border-left: 5px solid var(--primary);">
+                    <h3>Account Security</h3>
+                    <p style="font-size: 0.9rem; color: var(--muted); margin-top: 0;">Update your password regularly to keep your account safe.</p>
+                    <a href="{{ url_for('change_password') }}" style="display: inline-block;">
+                        <button type="button" class="action-btn">Change Password</button>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Announcements Modal (Opened from Top-Left Red Bell) -->
+    <div id="announcementsModal" class="modal">
+        <div class="modal-content">
+            <span class="close-modal" onclick="closeAnnouncementsModal()">&times;</span>
+            <h3 style="margin-top: 0;">Announcements</h3>
+            {% for a in announcements %}
+                <div style="border-bottom: 1px solid #e7e5e4; padding-bottom: 12px; margin-bottom: 12px;">
+                    <h4 style="margin: 0 0 5px 0; color: #7f1d1d;">{{ a.title }}</h4>
+                    <p style="margin: 0 0 8px 0;">{{ a.content }}</p>
+                    {% if a.file_path %}
+                        <p style="margin: 0 0 8px 0;"><a href="{{ url_for('static', filename=a.file_path) }}" target="_blank" style="color: #7f1d1d; font-weight: 600; text-decoration: underline;">📄 View Attached Document</a></p>
+                    {% endif %}
+                    <small style="color: var(--muted);">Posted on: {{ a.date_posted.strftime('%Y-%m-%d %H:%M') }}</small>
+                </div>
+            {% else %}
+                <p style="color: var(--muted); margin: 0;">No announcements yet.</p>
+            {% endfor %}
         </div>
     </div>
 
     <!-- Profile Picture Upload Modal -->
     <div id="profileModal" class="modal">
-        <div class="modal-content">
+        <div class="modal-content" style="max-width: 400px;">
             <span class="close-modal" onclick="closeProfileModal()">&times;</span>
             <h3 style="margin-top: 0;">Update Profile Picture</h3>
             <form action="{{ url_for('update_profile_pic') }}" method="POST" enctype="multipart/form-data">
                 <label>Select Image File:</label>
                 <input type="file" name="profile_pic" accept="image/*" required>
-                <button type="submit" style="width: 100%; margin-top: 10px;">Upload Picture</button>
+                <button type="submit" class="action-btn" style="width: 100%; margin-top: 10px;">Upload Picture</button>
             </form>
         </div>
     </div>
 
     <script>
+        function switchTab(tabId, btnEl) {
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.nav-tab-btn').forEach(b => b.classList.remove('active'));
+            const target = document.getElementById(tabId);
+            if (target) target.classList.add('active');
+            if (btnEl) btnEl.classList.add('active');
+        }
+
+        function openAnnouncementsModal() {
+            document.getElementById('announcementsModal').style.display = 'flex';
+            fetch("{{ url_for('mark_announcements_read') }}", { method: "POST" })
+                .then(res => {
+                    if (res.ok) {
+                        const notifWrap = document.getElementById('top-left-notif-wrap');
+                        if (notifWrap) notifWrap.style.display = 'none';
+                    }
+                })
+                .catch(() => {});
+        }
+        function closeAnnouncementsModal() {
+            document.getElementById('announcementsModal').style.display = 'none';
+        }
+
         function openProfileModal() {
             document.getElementById('profileModal').style.display = 'flex';
         }
         function closeProfileModal() {
             document.getElementById('profileModal').style.display = 'none';
         }
+
         window.onclick = function(event) {
-            let modal = document.getElementById('profileModal');
-            if (event.target == modal) {
-                modal.style.display = 'none';
+            const pModal = document.getElementById('profileModal');
+            const aModal = document.getElementById('announcementsModal');
+            if (event.target == pModal) pModal.style.display = 'none';
+            if (event.target == aModal) aModal.style.display = 'none';
+        };
+
+        (function() {
+            let totalSeconds = {{ deadline_info.remaining_seconds or 0 }};
+            const timerEl = document.getElementById('countdown-timer');
+
+            function renderCountdown() {
+                if (!timerEl) return;
+                const safeSec = Math.max(0, totalSeconds);
+
+                if (safeSec > 86400) {
+                    const days = Math.floor(safeSec / 86400);
+                    timerEl.textContent = `${days} ${days === 1 ? 'day' : 'days'} left`;
+                } else {
+                    const hours = Math.floor(safeSec / 3600);
+                    const minutes = Math.floor((safeSec % 3600) / 60);
+                    const seconds = safeSec % 60;
+                    const hh = String(hours).padStart(2, '0');
+                    const mm = String(minutes).padStart(2, '0');
+                    const ss = String(seconds).padStart(2, '0');
+                    timerEl.textContent = `${hh}h : ${mm}m : ${ss}s`;
+                }
             }
-        }
+
+            renderCountdown();
+            setInterval(function() {
+                if (totalSeconds > 0) {
+                    totalSeconds -= 1;
+                }
+                renderCountdown();
+            }, 1000);
+        })();
     </script>
 </body>
 </html>

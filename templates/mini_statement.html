@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mini Statement - SACCO</title>
+    <style>
+        :root {
+            --primary: #991b1b;
+            --primary-hover: #7f1d1d;
+            --right-bg: #991b1b;
+            --card-bg: #fffbf5;
+            --card-border: #fed7aa;
+            --text: #1c1917;
+            --muted: #57534e;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--right-bg);
+            color: var(--text);
+            margin: 0;
+            padding: 2rem 1rem;
+        }
+        .box {
+            max-width: 960px;
+            margin: 0 auto;
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: 1.75rem;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            border-bottom: 1px solid #fed7aa;
+            padding-bottom: 1rem;
+            margin-bottom: 1.25rem;
+        }
+        h2 { margin: 0; color: #7f1d1d; }
+        a.back-link {
+            color: #7f1d1d;
+            font-weight: 700;
+            text-decoration: none;
+        }
+        a.back-link:hover { text-decoration: underline; }
+        .controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            align-items: center;
+            margin-bottom: 1.25rem;
+        }
+        select, button, a.dl-btn {
+            padding: 0.65rem 1rem;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+        select {
+            border: 1px solid #d6d3d1;
+            background: #ffffff;
+            color: var(--text);
+        }
+        button, a.dl-btn {
+            background: var(--primary);
+            color: #ffffff;
+            border: none;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
+        }
+        button:hover, a.dl-btn:hover { background: var(--primary-hover); }
+        .meta { font-size: 0.88rem; color: var(--muted); margin-bottom: 1rem; }
+        .table-wrap { width: 100%; overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+        th, td {
+            padding: 0.75rem;
+            text-align: left;
+            border-bottom: 1px solid #e7e5e4;
+            font-size: 0.9rem;
+        }
+        th { background: #ffedd5; color: #7c2d12; }
+        .summary { margin-top: 1rem; font-weight: 700; color: #7f1d1d; }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <div class="top-bar">
+            <h2>Contribution Mini Statement — {{ user.username }}</h2>
+            <a href="{{ url_for('dashboard') }}" class="back-link">&larr; Back to Dashboard</a>
+        </div>
+
+        <form method="GET" action="{{ url_for('mini_statement') }}" class="controls">
+            <label for="period" style="font-weight: 600;">Period:</label>
+            <select id="period" name="period">
+                <option value="1m" {% if period_key == '1m' %}selected{% endif %}>1 Month</option>
+                <option value="2m" {% if period_key == '2m' %}selected{% endif %}>2 Months</option>
+                <option value="4m" {% if period_key == '4m' %}selected{% endif %}>4 Months</option>
+                <option value="6m" {% if period_key == '6m' %}selected{% endif %}>6 Months</option>
+            </select>
+            <button type="submit">Generate Statement</button>
+            <a href="{{ url_for('mini_statement', period=period_key, download='csv') }}" class="dl-btn">Download CSV</a>
+        </form>
+
+        <div class="meta">
+            Showing <strong>{{ period_label }}</strong> ({{ cutoff.strftime('%Y-%m-%d') }} to {{ now.strftime('%Y-%m-%d') }})
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <tr>
+                    <th>Date</th>
+                    <th>Account Type</th>
+                    <th>Payment Method</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                </tr>
+                {% for c in rows %}
+                <tr>
+                    <td>{{ c.date_made.strftime('%Y-%m-%d %H:%M') }}</td>
+                    <td>{{ c.account_type }}</td>
+                    <td>{{ c.payment_method }}</td>
+                    <td>{{ "%.2f"|format(c.amount) }} KES</td>
+                    <td>{{ c.status }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="5" style="text-align: center; color: var(--muted);">No contributions found in this period.</td>
+                </tr>
+                {% endfor %}
+            </table>
+        </div>
+
+        <div class="summary">Total Shown ({{ period_label }}): {{ "%.2f"|format(total_amount) }} KES</div>
+    </div>
+</body>
+</html>
