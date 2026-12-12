@@ -31,6 +31,7 @@ class User(db.Model):
     contributions = db.relationship('Contribution', backref='user', lazy=True)
     loans = db.relationship('Loan', backref='user', lazy=True)
     feedbacks = db.relationship('Feedback', backref='user', lazy=True)
+    payment_transactions = db.relationship('PaymentTransaction', backref='user', lazy=True)
 
 
 class Contribution(db.Model):
@@ -84,3 +85,21 @@ class Setting(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     key = db.Column(db.String(50), unique=True, nullable=False)
     value = db.Column(db.String(255), nullable=False)
+
+
+class PaymentTransaction(db.Model):
+    __tablename__ = 'payment_transaction'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    purpose = db.Column(db.String(30), default='contribution', nullable=False)
+    contribution_ids_json = db.Column(db.Text, nullable=True)
+    amount = db.Column(db.Float, nullable=False)
+    phone_number = db.Column(db.String(20), nullable=True)
+    checkout_request_id = db.Column(db.String(100), unique=True, nullable=True, index=True)
+    merchant_request_id = db.Column(db.String(100), nullable=True)
+    mpesa_receipt = db.Column(db.String(50), nullable=True)
+    status = db.Column(db.String(20), default='Pending', nullable=False)
+    result_desc = db.Column(db.String(255), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

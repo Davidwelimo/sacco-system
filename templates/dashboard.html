@@ -542,12 +542,18 @@
                             <option value="Cash">Cash</option>
                             <option value="Wallet">Wallet (Instant Deduction)</option>
                         </select>
+                        {% if stk_push_enabled %}
                         <label>M-Pesa Phone Number (for STK Push):</label>
                         <input type="text" name="mpesa_phone" value="{{ user.phone_number or '' }}" placeholder="e.g. 0712345678">
                         <label style="display: flex; align-items: center; gap: 8px; margin-bottom: 1rem;">
                             <input type="checkbox" name="use_stk" value="1" checked style="width: auto; margin-bottom: 0;">
                             Prompt M-Pesa PIN on my phone (STK Push)
                         </label>
+                        {% else %}
+                        <p style="font-size: 0.85rem; color: var(--muted); margin-top: 0;">
+                            M-Pesa STK Push is on standby until an admin sets the Till Number (Till: {{ mpesa_till_number or 'Not set' }}).
+                        </p>
+                        {% endif %}
                         <label>Amount (KES):</label>
                         <input type="number" step="0.01" name="amount" placeholder="Enter amount" required>
                         <button type="submit" class="action-btn">Submit Contribution</button>
@@ -585,12 +591,18 @@
                     <form action="{{ url_for('top_up_wallet') }}" method="POST">
                         <label>Top-Up Amount (KES):</label>
                         <input type="number" step="0.01" name="amount" placeholder="Enter amount to top up" required>
+                        {% if stk_push_enabled %}
                         <label>M-Pesa Phone Number (for STK Push):</label>
                         <input type="text" name="mpesa_phone" value="{{ user.phone_number or '' }}" placeholder="e.g. 0712345678">
                         <label style="display: flex; align-items: center; gap: 8px; margin-bottom: 1rem;">
                             <input type="checkbox" name="use_stk" value="1" checked style="width: auto; margin-bottom: 0;">
                             Prompt M-Pesa PIN on my phone (STK Push)
                         </label>
+                        {% else %}
+                        <p style="font-size: 0.85rem; color: var(--muted); margin-top: 0;">
+                            M-Pesa STK Push is on standby until an admin sets the Till Number.
+                        </p>
+                        {% endif %}
                         <button type="submit" class="action-btn" style="background-color: var(--success);">Top Up Wallet</button>
                     </form>
                 </div>

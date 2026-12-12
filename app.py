@@ -15,7 +15,16 @@ from sqlalchemy import extract, func
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
-from models import Announcement, Contribution, Feedback, Loan, Setting, User, db
+from models import (
+    Announcement,
+    Contribution,
+    Feedback,
+    Loan,
+    PaymentTransaction,
+    Setting,
+    User,
+    db,
+)
 
 basedir = os.path.abspath(os.path.dirname(__file__))
 
@@ -76,6 +85,10 @@ def get_mpesa_till_number():
     return setting.value.strip() if setting and setting.value else ''
 
 
+def is_stk_push_enabled():
+    return bool(get_mpesa_till_number())
+
+
 def format_kenya_phone(phone):
     cleaned = ''.join(ch for ch in str(phone or '') if ch.isdigit())
     if cleaned.startswith('0') and len(cleaned) == 10:
@@ -106,7 +119,15 @@ def get_mpesa_access_token():
         return None, f'M-Pesa auth error: {e}'
 
 
-def trigger_stk_push(phone_number, amount, account_reference='SACCO', transaction_desc='SACCO Payment'):
+def trigger_stk_push(
+    phone_number,
+    amount,
+    user_id=None,
+    purpose='contribution',
+    contribution_ids=None,
+    account_reference='SACCO',
+    transaction_desc='SACCO Payment',
+):
     till_number = get_mpesa_till_number()
     if not till_number:
         return False, 'No Till Number is configured yet. Set it in Admin Panel once ready.'
@@ -155,10 +176,88 @@ def trigger_stk_push(phone_number, amount, account_reference='SACCO', transactio
         )
         data = res.json()
         if str(data.get('ResponseCode')) == '0':
+            checkout_id = data.get('CheckoutRequestID')
+            merchant_id = data.get('MerchantRequestID')
+            if checkout_id and user_id:
+                tx = PaymentTransaction(
+                    user_id=user_id,
+                    purpose=purpose,
+                    contribution_ids_json=json.dumps(contribution_ids or []),
+                    amount=float(amount),
+                    phone_number=formatted_phone,
+                    checkout_request_id=checkout_id,
+                    merchant_request_id=merchant_id,
+                    status='Pending',
+                    result_desc=data.get('ResponseDescription', 'STK Push initiated'),
+                )
+                db.session.add(tx)
+                db.session.commit()
             return True, 'STK Push sent! Check your phone and enter your M-Pesa PIN.'
         return False, data.get('errorMessage') or data.get('ResponseDescription') or 'STK Push failed.'
     except Exception as e:
         return False, f'STK Push request error: {e}'
+
+
+def _approve_single_contribution(contrib):
+    if not contrib or contrib.status == 'Approved':
+        return
+
+    if contrib.account_type == 'Wallet Top-up':
+        contrib.status = 'Approved'
+        user = db.session.get(User, contrib.user_id)
+        if user:
+            user.wallet_balance = round((user.wallet_balance or 0.0) + contrib.amount, 2)
+        return
+
+    if contrib.account_type == 'Loan Repayment':
+        user_id = contrib.user_id
+        approved_loans = Loan.query.filter_by(user_id=user_id, status='Approved').all()
+        total_loans = sum(l.amount for l in approved_loans)
+
+        other_repayments = Contribution.query.filter_by(
+            user_id=user_id, account_type='Loan Repayment', status='Approved'
+        ).filter(Contribution.id != contrib.id).all()
+        total_repaid = sum(c.amount for c in other_repayments)
+
+        remaining_balance = total_loans - total_repaid
+
+        if contrib.amount > remaining_balance and remaining_balance >= 0:
+            valid_repay = remaining_balance
+            excess = contrib.amount - valid_repay
+
+            if valid_repay > 0:
+                contrib.amount = valid_repay
+                contrib.status = 'Approved'
+            else:
+                contrib.status = 'Declined'
+                if contrib.payment_method == 'Wallet':
+                    user = db.session.get(User, user_id)
+                    if user:
+                        user.wallet_balance = round((user.wallet_balance or 0.0) + contrib.amount, 2)
+
+            if excess > 0:
+                savings_amt = excess * 0.60
+                collateral_amt = excess * 0.40
+                if savings_amt > 0:
+                    db.session.add(Contribution(
+                        user_id=user_id,
+                        payment_method=contrib.payment_method,
+                        account_type='Personal Savings',
+                        amount=savings_amt,
+                        status='Approved',
+                    ))
+                if collateral_amt > 0:
+                    db.session.add(Contribution(
+                        user_id=user_id,
+                        payment_method=contrib.payment_method,
+                        account_type='Collateral Damage',
+                        amount=collateral_amt,
+                        status='Approved',
+                    ))
+        else:
+            contrib.status = 'Approved'
+    else:
+        contrib.status = 'Approved'
 
 
 def get_month_end_lock_time(now=None):
@@ -262,7 +361,7 @@ def record_split_contribution(user, amount_paid, weeks_count=1, payment_method='
     split = split_payment(amount_paid, weeks_count, pkg)
 
     if amount_paid < split['total_expected']:
-        return None, f"Minimum required (including fine) is {split['total_expected']:.2f} KES."
+        return None, [], f"Minimum required (including fine) is {split['total_expected']:.2f} KES."
 
     entries = []
     if split['weekly_amount'] > 0:
@@ -303,7 +402,7 @@ def record_split_contribution(user, amount_paid, weeks_count=1, payment_method='
 
     db.session.add_all(entries)
     db.session.commit()
-    return split, None
+    return split, [e.id for e in entries], None
 
 
 def is_contribution_late(package='weekly'):
@@ -684,6 +783,7 @@ def delete_user(user_id):
         flash('You cannot remove your own active account.')
         return redirect(url_for('admin'))
 
+    PaymentTransaction.query.filter_by(user_id=target_user.id).delete()
     Contribution.query.filter_by(user_id=target_user.id).delete()
     Loan.query.filter_by(user_id=target_user.id).delete()
     Feedback.query.filter_by(user_id=target_user.id).delete()
@@ -741,9 +841,9 @@ def update_mpesa_till():
     db.session.commit()
 
     if till_number:
-        flash(f'Active M-Pesa Till Number updated to {till_number}.')
+        flash(f'Active M-Pesa Till Number updated to {till_number}. STK Push is now active.')
     else:
-        flash('M-Pesa Till Number cleared.')
+        flash('M-Pesa Till Number cleared. STK Push is paused until a Till Number is set.')
     return redirect(url_for('admin'))
 
 
@@ -751,7 +851,44 @@ def update_mpesa_till():
 def mpesa_callback():
     data = request.get_json(silent=True) or {}
     stk_callback = data.get('Body', {}).get('stkCallback', {})
-    print('MPESA CALLBACK:', json.dumps(stk_callback))
+    checkout_id = stk_callback.get('CheckoutRequestID')
+    result_code = stk_callback.get('ResultCode')
+    result_desc = stk_callback.get('ResultDesc', '')
+
+    receipt_number = None
+    metadata_items = stk_callback.get('CallbackMetadata', {}).get('Item', [])
+    for item in metadata_items:
+        if item.get('Name') == 'MpesaReceiptNumber':
+            receipt_number = item.get('Value')
+            break
+
+    if checkout_id:
+        tx = PaymentTransaction.query.filter_by(checkout_request_id=checkout_id).first()
+        if tx and tx.status == 'Pending':
+            tx.result_desc = result_desc
+            if receipt_number:
+                tx.mpesa_receipt = str(receipt_number)
+
+            try:
+                contrib_ids = json.loads(tx.contribution_ids_json or '[]')
+            except Exception:
+                contrib_ids = []
+
+            if str(result_code) == '0':
+                tx.status = 'Completed'
+                for cid in contrib_ids:
+                    contrib = db.session.get(Contribution, cid)
+                    _approve_single_contribution(contrib)
+                db.session.commit()
+                update_user_balances(tx.user_id)
+            else:
+                tx.status = 'Failed'
+                for cid in contrib_ids:
+                    contrib = db.session.get(Contribution, cid)
+                    if contrib and contrib.status == 'Pending':
+                        contrib.status = 'Declined'
+                db.session.commit()
+
     return {'ResultCode': 0, 'ResultDesc': 'Accepted'}, 200
 
 
@@ -971,6 +1108,8 @@ def dashboard():
     ).order_by(Feedback.date_submitted.desc()).all()
     announcements = Announcement.query.order_by(Announcement.date_posted.desc()).all()
 
+    till_number = get_mpesa_till_number()
+
     return render_template(
         'dashboard.html',
         user=user,
@@ -981,7 +1120,8 @@ def dashboard():
         min_amount=min_amount,
         is_late_status=late_status,
         current_fine=current_fine,
-        mpesa_till_number=get_mpesa_till_number(),
+        mpesa_till_number=till_number,
+        stk_push_enabled=bool(till_number),
         deadline_info=deadline_info,
         can_change_pkg=can_change_pkg,
         pkg_lock_until=pkg_lock_until,
@@ -1036,7 +1176,7 @@ def top_up_wallet():
         return redirect(url_for('dashboard'))
 
     phone = (request.form.get('mpesa_phone') or user.phone_number or '').strip()
-    use_stk = request.form.get('use_stk') == '1'
+    use_stk = is_stk_push_enabled() and (request.form.get('use_stk') == '1')
 
     contrib = Contribution(
         user_id=user.id,
@@ -1052,10 +1192,13 @@ def top_up_wallet():
         _, stk_msg = trigger_stk_push(
             phone_number=phone,
             amount=amount,
+            user_id=user.id,
+            purpose='wallet_topup',
+            contribution_ids=[contrib.id],
             account_reference=f'WALLET-{user.id}',
             transaction_desc='Wallet Topup',
         )
-        flash(f'Wallet top-up request of {amount:.2f} KES recorded (pending approval). {stk_msg}')
+        flash(f'Wallet top-up request of {amount:.2f} KES recorded. {stk_msg}')
     else:
         flash(f'Wallet top-up request of {amount:.2f} KES submitted successfully. Waiting for admin approval.')
     return redirect(url_for('dashboard'))
@@ -1074,7 +1217,7 @@ def contribute():
     payment_method = request.form.get('payment_method', 'Mpesa')
     account_type = request.form.get('account_type', 'Package Contribution')
     mpesa_phone = (request.form.get('mpesa_phone') or user.phone_number or '').strip()
-    use_stk = request.form.get('use_stk') == '1'
+    use_stk = is_stk_push_enabled() and (request.form.get('use_stk') == '1')
 
     try:
         amount = float(request.form.get('amount'))
@@ -1089,18 +1232,8 @@ def contribute():
         flash('Insufficient funds in your Wallet. Please top up first.')
         return redirect(url_for('dashboard'))
 
-    stk_note = ''
-    if payment_method == 'Mpesa' and use_stk:
-        _, stk_msg = trigger_stk_push(
-            phone_number=mpesa_phone,
-            amount=amount,
-            account_reference=f'SACCO-{user.id}',
-            transaction_desc='SACCO Contrib',
-        )
-        stk_note = f' {stk_msg}'
-
     if account_type in ('Package Contribution', 'Weekly Contribution'):
-        split, err = record_split_contribution(
+        split, created_ids, err = record_split_contribution(
             user=user,
             amount_paid=amount,
             weeks_count=weeks_count,
@@ -1115,6 +1248,19 @@ def contribute():
             user.wallet_balance = round((user.wallet_balance or 0.0) - amount, 2)
             db.session.commit()
 
+        stk_note = ''
+        if payment_method == 'Mpesa' and use_stk:
+            _, stk_msg = trigger_stk_push(
+                phone_number=mpesa_phone,
+                amount=amount,
+                user_id=user.id,
+                purpose='contribution',
+                contribution_ids=created_ids,
+                account_reference=f'SACCO-{user.id}',
+                transaction_desc='SACCO Contrib',
+            )
+            stk_note = f' {stk_msg}'
+
         msg = (
             f"Contribution split submitted: {split['weekly_amount']:.2f} KES Weekly, "
             f"{split['collateral_amount']:.2f} KES Collateral"
@@ -1123,7 +1269,7 @@ def contribute():
             msg += f", {split['fine_amount']:.2f} KES Fine"
         if split['wallet_amount'] > 0:
             msg += f", {split['wallet_amount']:.2f} KES to Wallet"
-        flash(msg + f' (Pending admin approval).{stk_note}')
+        flash(msg + f' (Pending confirmation).{stk_note}')
         return redirect(url_for('dashboard'))
 
     if payment_method == 'Wallet':
@@ -1139,7 +1285,20 @@ def contribute():
     db.session.add(contrib)
     db.session.commit()
 
-    flash(f'Contribution submitted successfully and is pending admin approval.{stk_note}')
+    stk_note = ''
+    if payment_method == 'Mpesa' and use_stk:
+        _, stk_msg = trigger_stk_push(
+            phone_number=mpesa_phone,
+            amount=amount,
+            user_id=user.id,
+            purpose='contribution',
+            contribution_ids=[contrib.id],
+            account_reference=f'SACCO-{user.id}',
+            transaction_desc='SACCO Contrib',
+        )
+        stk_note = f' {stk_msg}'
+
+    flash(f'Contribution submitted successfully.{stk_note}')
     return redirect(url_for('dashboard'))
 
 
@@ -1166,12 +1325,6 @@ def request_loan():
     db.session.add(new_loan)
     db.session.commit()
 
-    all_users = User.query.all()
-    print("--- DEBUG USERS IN DB ---")
-    for u in all_users:
-        print(f"User: {u.username}, Role: {u.role}, Email: {u.email}")
-    print("-------------------------")
-
     leaders = User.query.filter(
         (User.role.ilike('%finance%'))
         | (User.role.ilike('%admin%'))
@@ -1179,9 +1332,6 @@ def request_loan():
     ).all()
 
     recipient_emails = [l.email for l in leaders if l and l.email]
-    print(f"DEBUG: Found leaders -> {[(l.username, l.role, l.email) for l in leaders]}")
-    print(f"DEBUG: Final recipient emails -> {recipient_emails}")
-
     if not recipient_emails:
         recipient_emails = ['chairman@sacco.com', 'finance@sacco.com']
 
@@ -1200,8 +1350,6 @@ def request_loan():
         with smtplib.SMTP_SSL('smtp.gmail.com', 465) as server:
             server.login(sender_email, sender_password)
             server.sendmail(sender_email, recipient_emails, msg.as_string())
-
-        print("DEBUG: Email sent successfully!")
     except Exception as e:
         print(f"Email failed: {e}")
 
@@ -1270,65 +1418,7 @@ def approve_contrib(contrib_id):
         flash('Contribution is already approved.')
         return redirect(url_for('admin'))
 
-    if contrib.account_type == 'Wallet Top-up':
-        contrib.status = 'Approved'
-        user = db.session.get(User, contrib.user_id)
-        if user:
-            user.wallet_balance = round((user.wallet_balance or 0.0) + contrib.amount, 2)
-        db.session.commit()
-        flash('Wallet top-up approved successfully and credited to user wallet.')
-        return redirect(url_for('admin'))
-
-    if contrib.account_type == 'Loan Repayment':
-        user_id = contrib.user_id
-        approved_loans = Loan.query.filter_by(user_id=user_id, status='Approved').all()
-        total_loans = sum(l.amount for l in approved_loans)
-
-        other_repayments = Contribution.query.filter_by(
-            user_id=user_id, account_type='Loan Repayment', status='Approved'
-        ).filter(Contribution.id != contrib.id).all()
-        total_repaid = sum(c.amount for c in other_repayments)
-
-        remaining_balance = total_loans - total_repaid
-
-        if contrib.amount > remaining_balance and remaining_balance >= 0:
-            valid_repay = remaining_balance
-            excess = contrib.amount - valid_repay
-
-            if valid_repay > 0:
-                contrib.amount = valid_repay
-                contrib.status = 'Approved'
-            else:
-                contrib.status = 'Declined'
-                if contrib.payment_method == 'Wallet':
-                    user = db.session.get(User, user_id)
-                    if user:
-                        user.wallet_balance = round((user.wallet_balance or 0.0) + contrib.amount, 2)
-
-            if excess > 0:
-                savings_amt = excess * 0.60
-                collateral_amt = excess * 0.40
-                if savings_amt > 0:
-                    db.session.add(Contribution(
-                        user_id=user_id,
-                        payment_method=contrib.payment_method,
-                        account_type='Personal Savings',
-                        amount=savings_amt,
-                        status='Approved',
-                    ))
-                if collateral_amt > 0:
-                    db.session.add(Contribution(
-                        user_id=user_id,
-                        payment_method=contrib.payment_method,
-                        account_type='Collateral Damage',
-                        amount=collateral_amt,
-                        status='Approved',
-                    ))
-        else:
-            contrib.status = 'Approved'
-    else:
-        contrib.status = 'Approved'
-
+    _approve_single_contribution(contrib)
     db.session.commit()
     update_user_balances(contrib.user_id)
     flash('Contribution approved successfully.')
@@ -1438,8 +1528,6 @@ def update_role(user_id):
     new_role = request.form.get('role')
     target_user = User.query.get_or_404(user_id)
 
-    print(f"DEBUG UPDATE ROLE: User {target_user.username} (ID: {target_user.id}) being updated to role -> '{new_role}'")
-
     if target_user.username == 'admin':
         flash('Cannot modify the primary admin account role.', 'danger')
         return redirect(url_for('admin'))
@@ -1448,10 +1536,8 @@ def update_role(user_id):
     if new_role in valid_roles:
         target_user.role = new_role
         db.session.commit()
-        print(f"DEBUG: Role successfully committed to DB: {target_user.username} -> {target_user.role}")
         flash(f"Role updated successfully for {target_user.username}.")
     else:
-        print(f"DEBUG: Invalid role rejected: '{new_role}'")
         flash("Invalid role selected.")
 
     return redirect(url_for('admin'))
