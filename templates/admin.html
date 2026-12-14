@@ -70,6 +70,8 @@
         .btn-delete:hover { background-color: #b91c1c; }
         .btn-save { background-color: var(--primary); padding: 0.25rem 0.5rem; font-size: 0.85rem; margin-left: 5px; }
         .btn-save:hover { background-color: #1d4ed8; }
+        .btn-remote { background-color: #0284c7; padding: 0.65rem 1.2rem; font-size: 0.9rem; }
+        .btn-remote:hover { background-color: #0369a1; }
 
         input, textarea, select.role-select { padding: 0.4rem; border: 1px solid var(--border); border-radius: 4px; font-size: 0.85rem; background-color: #fff; font-family: inherit; }
         input, textarea { width: 100%; padding: 0.75rem; box-sizing: border-box; margin-bottom: 1rem; }
@@ -196,6 +198,130 @@
                 <div class="stat-card">
                     <h4>Grand Total (Approved)</h4>
                     <p class="stat-value" style="color: var(--success);">{{ "%.2f"|format(grand_total) }} KES</p>
+                </div>
+            </div>
+
+            <!-- Password-Protected Remote Member Dashboard Access -->
+            <div class="section-box" style="border-left: 5px solid #0284c7;">
+                <h3>Remote Member Account Access (Password-Protected)</h3>
+                <p style="color: #64748b; font-size: 0.9rem; margin-top: 0;">
+                    Select any member account and enter the remote-access button password to open their dashboard without needing their login credentials. Changing this button password only affects remote access.
+                </p>
+
+                <form action="{{ url_for('admin_impersonate') }}" method="POST" style="margin-bottom: 1.5rem;">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; align-items: end;">
+                        <div>
+                            <label for="remote_member_select">Select Member Account:</label>
+                            <select id="remote_member_select" name="user_id" class="role-select" style="width: 100%; padding: 0.75rem; margin-bottom: 1rem;" required>
+                                {% for member in members %}
+                                    {% if member.username != 'admin' %}
+                                    <option value="{{ member.id }}">{{ member.username }} ({{ member.role }})</option>
+                                    {% endif %}
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label for="remote_access_password_input">Remote Access Button Password:</label>
+                            <input id="remote_access_password_input" type="password" name="remote_access_password" placeholder="Enter remote access password" required>
+                        </div>
+                        <div style="margin-bottom: 1rem;">
+                            <button type="submit" class="btn-remote" style="width: 100%;">Unlock &amp; Open Account</button>
+                        </div>
+                    </div>
+                </form>
+
+                <details style="border-top: 1px solid var(--border); padding-top: 1rem;">
+                    <summary style="cursor: pointer; font-weight: 600; color: var(--primary);">Change Remote Access Button Password</summary>
+                    <form action="{{ url_for('update_remote_access_password') }}" method="POST" style="margin-top: 1rem;">
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; align-items: end;">
+                            <div>
+                                <label for="new_remote_password">New Button Password:</label>
+                                <input id="new_remote_password" type="password" name="new_remote_password" placeholder="At least 4 characters" required>
+                            </div>
+                            <div>
+                                <label for="confirm_remote_password">Confirm New Button Password:</label>
+                                <input id="confirm_remote_password" type="password" name="confirm_remote_password" placeholder="Re-enter password" required>
+                            </div>
+                            <div style="margin-bottom: 1rem;">
+                                <button type="submit" class="btn-save" style="padding: 0.65rem 1.2rem; margin-left: 0; width: 100%;">Update Button Password</button>
+                            </div>
+                        </div>
+                    </form>
+                </details>
+            </div>
+
+            <!-- Record Past / Cash Payment to Member Account -->
+            <div class="section-box">
+                <h3>Record Past / Cash Payment to Member Account</h3>
+                <form action="{{ url_for('admin_record_payment') }}" method="POST">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+                        <div>
+                            <label for="payment_member">Member Account:</label>
+                            <select id="payment_member" name="user_id" class="role-select" style="width: 100%; padding: 0.75rem; margin-bottom: 1rem;" required>
+                                {% for member in members %}
+                                <option value="{{ member.id }}">{{ member.username }} ({{ member.role }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label for="payment_account_type">Target Account:</label>
+                            <select id="payment_account_type" name="account_type" class="role-select" style="width: 100%; padding: 0.75rem; margin-bottom: 1rem;" required>
+                                <option value="Weekly Contribution">Weekly Contribution</option>
+                                <option value="Personal Savings">Personal Savings</option>
+                                <option value="Loan Repayment">Loan Repayment</option>
+                                <option value="Collateral Damage">Collateral Damage</option>
+                                <option value="Wallet Top-up">Wallet Top-up</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="payment_method">Payment Method:</label>
+                            <select id="payment_method" name="payment_method" class="role-select" style="width: 100%; padding: 0.75rem; margin-bottom: 1rem;">
+                                <option value="Cash">Cash</option>
+                                <option value="Mpesa">Mpesa</option>
+                                <option value="Bank">Bank</option>
+                                <option value="Wallet">Wallet</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="payment_amount">Amount (KES):</label>
+                            <input id="payment_amount" type="number" step="0.01" min="0.01" name="amount" placeholder="e.g. 500.00" required>
+                        </div>
+                        <div>
+                            <label for="payment_date">Payment Date (for past payments):</label>
+                            <input id="payment_date" type="datetime-local" name="date_made">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn-approve" style="padding: 0.7rem 1.25rem;">Record Payment</button>
+                </form>
+            </div>
+
+            <!-- Manage Defaulter Fines -->
+            <div class="section-box">
+                <h3>Manage Defaulter Fines</h3>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr><th>ID</th><th>Date</th><th>Member</th><th>Fine Amount</th><th>Status</th><th>Action</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for f in active_fines %}
+                            <tr>
+                                <td>{{ f.id }}</td>
+                                <td>{{ f.date_made.strftime('%Y-%m-%d %H:%M') if f.date_made else 'N/A' }}</td>
+                                <td>{{ f.user.username if f.user else 'N/A' }}</td>
+                                <td>{{ "%.2f"|format(f.fine_amount if (f.fine_amount and f.fine_amount > 0) else f.amount) }} KES</td>
+                                <td>{{ f.status }}</td>
+                                <td>
+                                    <form action="{{ url_for('admin_drop_fine', contrib_id=f.id) }}" method="POST" style="display:inline;" onsubmit="return confirm('Drop this defaulter fine?');">
+                                        <button type="submit" class="btn-delete">Drop Fine</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="6" style="text-align:center;">No defaulter fines recorded.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
                 </div>
             </div>
 
