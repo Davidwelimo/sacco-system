@@ -30,6 +30,8 @@
             margin: 0;
             padding: 0;
             display: flex;
+            flex-direction: row;
+            flex-wrap: nowrap;
             height: 100vh;
             overflow: hidden;
         }
@@ -143,7 +145,8 @@
 
         /* Right Side Red Main Content Area */
         .main-content {
-            flex: 1;
+            flex: 1 1 auto;
+            min-width: 0;
             display: flex;
             flex-direction: column;
             overflow-y: auto;
@@ -356,14 +359,129 @@
         }
         .close-modal:hover { color: var(--text); }
 
+        /* Classic Beige Full-Screen STK Loading Overlay */
+        #stkOverlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            background-color: #f5f0e6;
+            color: #2c241b;
+            font-family: Georgia, 'Times New Roman', serif;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+        }
+        #stkOverlay.active {
+            display: flex;
+        }
+        .stk-card {
+            max-width: 440px;
+            width: 100%;
+            background: #faf7f0;
+            border: 2px solid #8c7355;
+            border-radius: 6px;
+            padding: 2.25rem 1.75rem;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(44, 36, 27, 0.14);
+        }
+        .stk-spinner {
+            width: 54px;
+            height: 54px;
+            margin: 0 auto 1.25rem;
+            border: 4px solid #dfd5c3;
+            border-top: 4px solid #6b4f35;
+            border-radius: 50%;
+            animation: stkSpin 0.95s linear infinite;
+        }
+        .stk-spinner.stopped {
+            animation: none;
+            border-top-color: #8c7355;
+        }
+        @keyframes stkSpin {
+            to { transform: rotate(360deg); }
+        }
+        .stk-title {
+            margin: 0 0 0.5rem;
+            font-size: 1.35rem;
+            font-weight: 700;
+            letter-spacing: 0.3px;
+            color: #2c241b;
+            border-bottom: none;
+            padding-bottom: 0;
+        }
+        .stk-message {
+            margin: 0 0 1rem;
+            font-size: 1.02rem;
+            line-height: 1.5;
+            color: #4a3c2c;
+        }
+        .stk-countdown {
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            font-size: 0.9rem;
+            color: #6e5840;
+            margin-bottom: 1.25rem;
+        }
+        .stk-close-btn {
+            display: none;
+            background: #5c432b;
+            color: #faf7f0;
+            border: 1px solid #3e2c1b;
+            padding: 0.6rem 1.4rem;
+            border-radius: 4px;
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .stk-close-btn.visible {
+            display: inline-block;
+        }
+
         @media (max-width: 768px) {
-            body { flex-direction: column !important; height: auto !important; overflow: auto !important; }
-            .sidebar { width: 100% !important; height: auto !important; }
-            .main-content { height: auto !important; overflow-y: visible !important; }
-            .top-left-notif-wrap { position: static; margin-bottom: 8px; }
-            .container { padding: 0 1rem !important; margin: 1rem auto !important; }
-            header { flex-direction: column; align-items: flex-start; gap: 10px; padding: 1rem; }
+            body {
+                flex-direction: row !important;
+                flex-wrap: nowrap !important;
+                height: 100vh !important;
+                overflow: hidden !important;
+            }
+            .sidebar {
+                position: relative !important;
+                top: auto !important;
+                left: auto !important;
+                z-index: auto !important;
+                flex: 0 0 185px !important;
+                width: 185px !important;
+                min-width: 185px !important;
+                height: 100vh !important;
+            }
+            .sidebar-brand,
+            .sidebar-profile,
+            .sidebar-menu,
+            .sidebar-footer {
+                padding-left: 0.75rem;
+                padding-right: 0.75rem;
+            }
+            .sidebar-menu li a,
+            .sidebar-menu li button.nav-tab-btn {
+                padding: 0.6rem 0.65rem;
+                font-size: 0.78rem;
+            }
+            .main-content {
+                flex: 1 1 auto !important;
+                min-width: 0 !important;
+                height: 100vh !important;
+                overflow-y: auto !important;
+            }
+            .top-left-notif-wrap {
+                position: fixed;
+                top: 10px;
+                left: 195px;
+            }
+            .container { padding: 0 0.75rem !important; margin: 1rem auto !important; }
+            header { flex-direction: column; align-items: flex-start; gap: 8px; padding: 0.85rem 1rem; }
+            header h2 { font-size: 1rem; }
             header div.header-links { margin-left: 0 !important; }
+            header div.header-links a { margin-left: 0; margin-right: 12px; font-size: 0.8rem; }
             .balances-grid { grid-template-columns: 1fr !important; }
         }
     </style>
@@ -414,6 +532,17 @@
 
     <!-- Right Red Content Area -->
     <div class="main-content">
+        {% if impersonating %}
+        <div style="background: #fef08a; color: #713f12; padding: 0.65rem 2rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #ca8a04; font-weight: 600;">
+            <span>Remote Session: Viewing <strong>{{ user.username }}</strong>'s dashboard as Admin.</span>
+            <form action="{{ url_for('admin_exit_impersonate') }}" method="POST" style="margin: 0;">
+                <button type="submit" style="background: #1e293b; color: #ffffff; border: none; padding: 0.4rem 0.9rem; border-radius: 4px; font-weight: 700; cursor: pointer;">
+                    Back to Admin Panel
+                </button>
+            </form>
+        </div>
+        {% endif %}
+
         {% if has_unread_announcements %}
         <div id="top-left-notif-wrap" class="top-left-notif-wrap">
             <button type="button" id="unreadBellBtn" class="notif-bell-btn" onclick="openAnnouncementsModal()" title="Unread Announcements">
@@ -524,7 +653,7 @@
             <div id="tab-contribute" class="tab-panel">
                 <div class="section-box">
                     <h3>Make Contribution</h3>
-                    <form action="{{ url_for('contribute') }}" method="POST">
+                    <form action="{{ url_for('contribute') }}" method="POST" data-stk-form="true">
                         <label>Account Type:</label>
                         <select name="account_type" required>
                             <option value="Package Contribution">Package Contribution (Auto-splits Weekly, Collateral, Fine &amp; Extra to Wallet)</option>
@@ -588,7 +717,7 @@
                 <div class="section-box" style="border-left: 5px solid var(--success);">
                     <h3>Top Up Wallet</h3>
                     <p style="font-size: 0.9rem; color: var(--muted); margin-top: 0;">Add funds to your internal wallet for quick, instant contributions.</p>
-                    <form action="{{ url_for('top_up_wallet') }}" method="POST">
+                    <form action="{{ url_for('top_up_wallet') }}" method="POST" data-stk-form="true">
                         <label>Top-Up Amount (KES):</label>
                         <input type="number" step="0.01" name="amount" placeholder="Enter amount to top up" required>
                         {% if stk_push_enabled %}
@@ -667,6 +796,17 @@
                     </a>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- Full-Screen Beige STK Push Status Overlay -->
+    <div id="stkOverlay" role="dialog" aria-live="assertive">
+        <div class="stk-card">
+            <div id="stkSpinner" class="stk-spinner"></div>
+            <h3 id="stkTitle" class="stk-title">M-Pesa Payment</h3>
+            <p id="stkMessage" class="stk-message">Please check your phone to complete the payment.</p>
+            <div id="stkCountdown" class="stk-countdown">Time remaining: 60s</div>
+            <button type="button" id="stkCloseBtn" class="stk-close-btn" onclick="closeStkOverlay()">Close</button>
         </div>
     </div>
 
@@ -770,6 +910,135 @@
                 }
                 renderCountdown();
             }, 1000);
+        })();
+
+        (function() {
+            const MAX_SECONDS = 60;
+            let pollTimer = null;
+            let countdownTimer = null;
+            let secondsLeft = MAX_SECONDS;
+
+            const overlay = document.getElementById('stkOverlay');
+            const spinner = document.getElementById('stkSpinner');
+            const titleEl = document.getElementById('stkTitle');
+            const msgEl = document.getElementById('stkMessage');
+            const countEl = document.getElementById('stkCountdown');
+            const closeBtn = document.getElementById('stkCloseBtn');
+
+            function clearTimers() {
+                if (pollTimer) clearInterval(pollTimer);
+                if (countdownTimer) clearInterval(countdownTimer);
+                pollTimer = null;
+                countdownTimer = null;
+            }
+
+            function finishWithState(heading, message, reloadAfter) {
+                clearTimers();
+                spinner.classList.add('stopped');
+                titleEl.textContent = heading;
+                msgEl.textContent = message;
+                countEl.textContent = '';
+                closeBtn.classList.add('visible');
+                if (reloadAfter) {
+                    setTimeout(() => window.location.reload(), 1800);
+                }
+            }
+
+            window.closeStkOverlay = function() {
+                clearTimers();
+                overlay.classList.remove('active');
+            };
+
+            function startStkMonitor(checkoutRequestId) {
+                secondsLeft = MAX_SECONDS;
+                spinner.classList.remove('stopped');
+                closeBtn.classList.remove('visible');
+                titleEl.textContent = 'Awaiting M-Pesa PIN';
+                msgEl.textContent = 'Please check your phone to complete the payment.';
+                countEl.textContent = `Time remaining: ${secondsLeft}s`;
+                overlay.classList.add('active');
+
+                countdownTimer = setInterval(() => {
+                    secondsLeft -= 1;
+                    if (secondsLeft <= 0) {
+                        finishWithState(
+                            'Transaction Timed Out',
+                            'Unable to complete the transaction.',
+                            false
+                        );
+                        return;
+                    }
+                    countEl.textContent = `Time remaining: ${secondsLeft}s`;
+                }, 1000);
+
+                if (!checkoutRequestId) {
+                    return;
+                }
+
+                const checkStatus = async () => {
+                    try {
+                        const res = await fetch(`/stk_status/${encodeURIComponent(checkoutRequestId)}`, {
+                            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                        });
+                        if (!res.ok) return;
+                        const data = await res.json();
+
+                        if (data.status === 'completed') {
+                            finishWithState('Payment Confirmed', data.message || 'Payment completed!', true);
+                        } else if (data.status === 'cancelled') {
+                            finishWithState('Payment Cancelled', 'The payment was cancelled.', false);
+                        } else if (data.status === 'failed') {
+                            finishWithState('Transaction Failed', 'Unable to complete the transaction.', false);
+                        }
+                    } catch (_) {
+                        // Continue polling until status changes or 60s timeout is reached
+                    }
+                };
+
+                checkStatus();
+                pollTimer = setInterval(checkStatus, 2000);
+            }
+
+            document.querySelectorAll('form[data-stk-form="true"]').forEach((form) => {
+                form.addEventListener('submit', async (e) => {
+                    const stkCheckbox = form.querySelector('input[name="use_stk"]');
+                    const methodSelect = form.querySelector('select[name="payment_method"]');
+                    const usingMpesa = !methodSelect || methodSelect.value === 'Mpesa';
+
+                    if (!usingMpesa || (stkCheckbox && !stkCheckbox.checked)) {
+                        return;
+                    }
+
+                    e.preventDefault();
+                    startStkMonitor(null);
+
+                    try {
+                        const formData = new FormData(form);
+                        const res = await fetch(form.action, {
+                            method: form.method || 'POST',
+                            body: formData,
+                            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                        });
+                        const contentType = res.headers.get('content-type') || '';
+                        if (contentType.includes('application/json')) {
+                            const data = await res.json();
+                            if (data.ok && data.checkout_request_id) {
+                                startStkMonitor(data.checkout_request_id);
+                            } else {
+                                finishWithState(
+                                    'Transaction Failed',
+                                    data.message || 'Unable to complete the transaction.',
+                                    false
+                                );
+                            }
+                        } else {
+                            window.location.reload();
+                        }
+                    } catch (_) {
+                        finishWithState('Transaction Failed', 'Unable to complete the transaction.', false);
+                    }
+                });
+            });
         })();
     </script>
 </body>

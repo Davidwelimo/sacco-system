@@ -53,6 +53,16 @@ LEADERSHIP_ROLES = [
     'ICT Director',
 ]
 
+MANUAL_ACCOUNT_TYPES = [
+    'Weekly Contribution',
+    'Personal Savings',
+    'Loan Repayment',
+    'Collateral Damage',
+    'Wallet Top-up',
+]
+
+DEFAULT_REMOTE_ACCESS_PASS = os.environ.get('ADMIN_REMOTE_ACCESS_PASSWORD', 'admin123')
+
 WEEKLY_RATE = 150.0        # 150 KES per week
 COLLATERAL_RATE = 50.0     # 50 KES every 2 weeks
 WEEKLY_FINE = 50.0         # After Sunday 23:59
@@ -93,6 +103,27 @@ def get_mpesa_shortcode():
 
 def is_stk_push_enabled():
     return bool(get_mpesa_till_number())
+
+
+def get_remote_access_password_hash():
+    setting = Setting.query.filter_by(key='remote_access_password_hash').first()
+    if setting and setting.value:
+        return setting.value
+    hashed = generate_password_hash(DEFAULT_REMOTE_ACCESS_PASS, method='scrypt')
+    if not setting:
+        setting = Setting(key='remote_access_password_hash', value=hashed)
+        db.session.add(setting)
+    else:
+        setting.value = hashed
+    db.session.commit()
+    return hashed
+
+
+def verify_remote_access_password(provided_password):
+    if not provided_password:
+        return False
+    stored_hash = get_remote_access_password_hash()
+    return check_password_hash(stored_hash, provided_password)
 
 
 def format_kenya_phone(phone):
@@ -136,22 +167,22 @@ def trigger_stk_push(
 ):
     till_number = get_mpesa_till_number()
     if not till_number:
-        return False, 'No Till Number is configured yet. Set it in Admin Panel once ready.'
+        return False, 'No Till Number is configured yet. Set it in Admin Panel once ready.', None
 
     shortcode = get_mpesa_shortcode()
 
     formatted_phone = format_kenya_phone(phone_number)
     if not formatted_phone:
-        return False, 'Invalid phone number format. Use 07XXXXXXXX or 2547XXXXXXXX.'
+        return False, 'Invalid phone number format. Use 07XXXXXXXX or 2547XXXXXXXX.', None
 
     passkey = os.environ.get('MPESA_PASSKEY', '').strip()
     callback_url = os.environ.get('MPESA_CALLBACK_URL', '').strip()
     if not passkey or not callback_url:
-        return False, 'M-Pesa Passkey or Callback URL is not configured yet.'
+        return False, 'M-Pesa Passkey or Callback URL is not configured yet.', None
 
     token, auth_err = get_mpesa_access_token()
     if auth_err:
-        return False, auth_err
+        return False, auth_err, None
 
     timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
     password_raw = f'{shortcode}{passkey}{timestamp}'.encode('utf-8')
@@ -200,10 +231,11 @@ def trigger_stk_push(
                 )
                 db.session.add(tx)
                 db.session.commit()
-            return True, 'STK Push sent! Check your phone and enter your M-Pesa PIN.'
-        return False, data.get('errorMessage') or data.get('ResponseDescription') or 'STK Push failed.'
+            return True, 'STK Push sent! Check your phone and enter your M-Pesa PIN.', checkout_id
+        err_msg = data.get('errorMessage') or data.get('ResponseDescription') or 'STK Push failed.'
+        return False, err_msg, None
     except Exception as e:
-        return False, f'STK Push request error: {e}'
+        return False, f'STK Push request error: {e}', None
 
 
 def _approve_single_contribution(contrib):
@@ -330,14 +362,16 @@ def is_past_deadline(package, now=None):
         last_day = calendar.monthrange(now.year, now.month)[1]
         deadline = now.replace(
             year=now.year, month=now.month, day=last_day,
-            hour=23, minute=59, second=59
+            hour=23, minute=59, second=59, microsecond=0
         )
         return now > deadline
 
-    # Default 'weekly': past Sunday 23:59 (Monday=0 ... Sunday=6)
-    if now.weekday() == 6 and (now.hour, now.minute) > (23, 59):
-        return True
-    return False
+    # Default 'weekly': past most recent Sunday 23:59:59 (Monday=0 ... Sunday=6)
+    days_since_sunday = (now.weekday() + 1) % 7
+    last_sunday_deadline = (now - timedelta(days=days_since_sunday)).replace(
+        hour=23, minute=59, second=59, microsecond=0
+    )
+    return now > last_sunday_deadline
 
 
 def calculate_fine(package, now=None):
@@ -488,6 +522,17 @@ def get_all_admin_loans():
     return loans_list
 
 
+def is_impersonating():
+    return bool(session.get('admin_user_id') and session.get('user_id') != session.get('admin_user_id'))
+
+
+def is_ajax_request():
+    return (
+        request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        or 'application/json' in (request.headers.get('Accept') or '')
+    )
+
+
 with app.app_context():
     db.create_all()
     existing_admin = User.query.filter_by(username='admin').first()
@@ -520,6 +565,14 @@ with app.app_context():
         db.session.add(Setting(key='mpesa_business_shortcode', value=''))
         db.session.commit()
 
+    remote_pass_setting = Setting.query.filter_by(key='remote_access_password_hash').first()
+    if not remote_pass_setting:
+        db.session.add(Setting(
+            key='remote_access_password_hash',
+            value=generate_password_hash(DEFAULT_REMOTE_ACCESS_PASS, method='scrypt'),
+        ))
+        db.session.commit()
+
 
 @app.route('/')
 def index():
@@ -534,6 +587,7 @@ def login():
         user = User.query.filter_by(username=username).first()
 
         if user and check_password_hash(user.password, password):
+            session.pop('admin_user_id', None)
             session['user_id'] = user.id
             flash('Logged in successfully!')
             return redirect(url_for('dashboard'))
@@ -541,6 +595,95 @@ def login():
         flash('Invalid username or password.')
 
     return render_template('login.html')
+
+
+@app.route('/admin/remote_access_password', methods=['POST'])
+def update_remote_access_password():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+
+    actor_id = session.get('admin_user_id') or session.get('user_id')
+    actor = db.session.get(User, actor_id)
+    if not actor or actor.username != 'admin':
+        flash('Unauthorized access.')
+        return redirect(url_for('dashboard'))
+
+    new_pass = request.form.get('new_remote_password') or ''
+    confirm_pass = request.form.get('confirm_remote_password') or ''
+
+    if len(new_pass) < 4:
+        flash('Remote access button password must be at least 4 characters.')
+        return redirect(url_for('admin'))
+
+    if new_pass != confirm_pass:
+        flash('Remote access passwords do not match.')
+        return redirect(url_for('admin'))
+
+    hashed = generate_password_hash(new_pass, method='scrypt')
+    setting = Setting.query.filter_by(key='remote_access_password_hash').first()
+    if not setting:
+        setting = Setting(key='remote_access_password_hash', value=hashed)
+        db.session.add(setting)
+    else:
+        setting.value = hashed
+    db.session.commit()
+
+    flash('Remote access button password updated. Member account passwords were not changed.')
+    return redirect(url_for('admin'))
+
+
+@app.route('/admin/impersonate', methods=['POST'])
+@app.route('/admin/impersonate/<int:user_id>', methods=['POST'])
+def admin_impersonate(user_id=None):
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+
+    actor_id = session.get('admin_user_id') or session.get('user_id')
+    actor = db.session.get(User, actor_id)
+    if not actor or actor.username != 'admin':
+        flash('Unauthorized access.')
+        return redirect(url_for('dashboard'))
+
+    target_raw = user_id if user_id is not None else request.form.get('user_id')
+    remote_password = request.form.get('remote_access_password') or ''
+
+    if not verify_remote_access_password(remote_password):
+        flash('Incorrect remote access password. Please enter the remote-access button password.')
+        return redirect(url_for('admin'))
+
+    try:
+        target_id = int(target_raw)
+    except (ValueError, TypeError):
+        flash('Please select a valid member account.')
+        return redirect(url_for('admin'))
+
+    target_user = User.query.get_or_404(target_id)
+    if target_user.id == actor.id:
+        session.pop('admin_user_id', None)
+        session['user_id'] = actor.id
+        return redirect(url_for('admin'))
+
+    session['admin_user_id'] = actor.id
+    session['user_id'] = target_user.id
+    flash(f"Remote session active: viewing {target_user.username}'s dashboard.")
+    return redirect(url_for('dashboard'))
+
+
+@app.route('/admin/exit_impersonate', methods=['POST'])
+def admin_exit_impersonate():
+    admin_id = session.get('admin_user_id')
+    if not admin_id:
+        return redirect(url_for('dashboard'))
+
+    admin_user = db.session.get(User, admin_id)
+    session.pop('admin_user_id', None)
+    if admin_user:
+        session['user_id'] = admin_user.id
+        flash('Exited member dashboard and returned to Admin Panel.')
+        return redirect(url_for('admin'))
+
+    session.pop('user_id', None)
+    return redirect(url_for('login'))
 
 
 @app.route('/set_package', methods=['POST'])
@@ -553,7 +696,7 @@ def set_package():
 
     now = datetime.now()
     allowed, lock_until = can_change_package(user, now)
-    if not allowed:
+    if not allowed and not is_impersonating():
         flash(
             f"Package changes are locked until the month completes ({lock_until.strftime('%Y-%m-%d %H:%M')})."
         )
@@ -581,7 +724,7 @@ def mini_statement():
     user = db.session.get(User, session['user_id'])
     if not user:
         return redirect(url_for('login'))
-    if user.username == 'admin':
+    if user.username == 'admin' and not is_impersonating():
         return redirect(url_for('admin'))
 
     period_key = request.args.get('period', '1m')
@@ -673,7 +816,7 @@ def change_password():
         db.session.commit()
         flash('Your password has been changed successfully!')
 
-        if user.username == 'admin':
+        if user.username == 'admin' and not is_impersonating():
             return redirect(url_for('admin'))
         return redirect(url_for('dashboard'))
 
@@ -885,6 +1028,147 @@ def update_mpesa_shortcode():
     return redirect(url_for('admin'))
 
 
+@app.route('/admin/record_payment', methods=['POST'])
+def admin_record_payment():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    admin_user = db.session.get(User, session['user_id'])
+    if not admin_user or admin_user.username != 'admin':
+        flash('Unauthorized access.')
+        return redirect(url_for('dashboard'))
+
+    try:
+        member_id = int(request.form.get('user_id'))
+        amount = float(request.form.get('amount'))
+        if amount <= 0:
+            raise ValueError()
+    except (ValueError, TypeError):
+        flash('Please select a valid member and enter a positive amount.')
+        return redirect(url_for('admin'))
+
+    member = db.session.get(User, member_id)
+    if not member:
+        flash('Member account not found.')
+        return redirect(url_for('admin'))
+
+    account_type = (request.form.get('account_type') or '').strip()
+    if account_type not in MANUAL_ACCOUNT_TYPES:
+        flash('Invalid target account selected.')
+        return redirect(url_for('admin'))
+
+    payment_method = (request.form.get('payment_method') or 'Cash').strip()
+    if payment_method not in ('Cash', 'Mpesa', 'Bank', 'Wallet'):
+        payment_method = 'Cash'
+
+    date_made = datetime.now()
+    date_str = (request.form.get('date_made') or '').strip()
+    if date_str:
+        parsed_date = None
+        for fmt in ('%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M', '%Y-%m-%d'):
+            try:
+                parsed_date = datetime.strptime(date_str, fmt)
+                break
+            except ValueError:
+                continue
+        if not parsed_date:
+            flash('Invalid payment date format.')
+            return redirect(url_for('admin'))
+        date_made = parsed_date
+
+    if payment_method == 'Wallet' and (member.wallet_balance or 0.0) < amount:
+        flash(f"{member.username} has insufficient Wallet balance ({member.wallet_balance or 0.0:.2f} KES).")
+        return redirect(url_for('admin'))
+
+    if payment_method == 'Wallet':
+        member.wallet_balance = round((member.wallet_balance or 0.0) - amount, 2)
+
+    contrib = Contribution(
+        user_id=member.id,
+        payment_method=payment_method,
+        account_type=account_type,
+        amount=round(amount, 2),
+        status='Approved',
+        date_made=date_made,
+    )
+    db.session.add(contrib)
+    db.session.commit()
+
+    if account_type == 'Wallet Top-up':
+        member.wallet_balance = round((member.wallet_balance or 0.0) + round(amount, 2), 2)
+        db.session.commit()
+
+    update_user_balances(member.id)
+    flash(
+        f"Recorded {amount:.2f} KES ({payment_method}) into {member.username}'s "
+        f"{account_type} account ({date_made.strftime('%Y-%m-%d %H:%M')})."
+    )
+    return redirect(url_for('admin'))
+
+
+@app.route('/admin/drop_fine/<int:contrib_id>', methods=['POST'])
+def admin_drop_fine(contrib_id):
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    admin_user = db.session.get(User, session['user_id'])
+    if not admin_user or admin_user.username != 'admin':
+        flash('Unauthorized access.')
+        return redirect(url_for('dashboard'))
+
+    contrib = Contribution.query.get_or_404(contrib_id)
+    if contrib.account_type != 'Defaulter Fine' and not (contrib.fine_amount and contrib.fine_amount > 0):
+        flash('Selected entry is not a defaulter fine.')
+        return redirect(url_for('admin'))
+
+    uid = contrib.user_id
+    member = db.session.get(User, uid)
+    member_name = member.username if member else f"User #{uid}"
+    dropped_amount = contrib.fine_amount if (contrib.fine_amount and contrib.fine_amount > 0) else contrib.amount
+
+    db.session.delete(contrib)
+    db.session.commit()
+    update_user_balances(uid)
+
+    flash(f"Dropped {dropped_amount:.2f} KES defaulter fine for {member_name}.")
+    return redirect(url_for('admin'))
+
+
+@app.route('/stk_status/<checkout_request_id>')
+def stk_status(checkout_request_id):
+    if 'user_id' not in session:
+        return {'status': 'error', 'message': 'Unauthorized'}, 401
+
+    tx = PaymentTransaction.query.filter_by(checkout_request_id=checkout_request_id).first()
+    if not tx:
+        return {'status': 'not_found', 'message': 'Transaction not found.'}, 404
+
+    actor_id = session.get('admin_user_id') or session.get('user_id')
+    if tx.user_id != session['user_id'] and tx.user_id != actor_id:
+        return {'status': 'error', 'message': 'Forbidden'}, 403
+
+    desc = (tx.result_desc or '').lower()
+    if tx.status == 'Completed':
+        return {
+            'status': 'completed',
+            'message': 'Payment completed successfully!',
+            'receipt': tx.mpesa_receipt,
+        }
+    if tx.status == 'Cancelled' or 'cancel' in desc or 'request cancelled by user' in desc:
+        return {
+            'status': 'cancelled',
+            'message': 'The payment was cancelled.',
+        }
+    if tx.status in ('Failed', 'TimedOut', 'Declined'):
+        return {
+            'status': 'failed',
+            'message': 'Unable to complete the transaction.',
+        }
+
+    return {
+        'status': 'pending',
+        'message': 'Please check your phone to complete the payment.',
+    }
+
+
 @app.route('/mpesa/callback', methods=['POST'])
 def mpesa_callback():
     data = request.get_json(silent=True) or {}
@@ -920,7 +1204,11 @@ def mpesa_callback():
                 db.session.commit()
                 update_user_balances(tx.user_id)
             else:
-                tx.status = 'Failed'
+                desc_lower = (result_desc or '').lower()
+                if str(result_code) == '1032' or 'cancel' in desc_lower:
+                    tx.status = 'Cancelled'
+                else:
+                    tx.status = 'Failed'
                 for cid in contrib_ids:
                     contrib = db.session.get(Contribution, cid)
                     if contrib and contrib.status == 'Pending':
@@ -1095,6 +1383,7 @@ def register():
 
 @app.route('/logout')
 def logout():
+    session.pop('admin_user_id', None)
     session.pop('user_id', None)
     flash('Logged out successfully.')
     return redirect(url_for('login'))
@@ -1108,7 +1397,8 @@ def dashboard():
     if not user:
         return redirect(url_for('login'))
 
-    if user.username == 'admin':
+    impersonating = is_impersonating()
+    if user.username == 'admin' and not impersonating:
         return redirect(url_for('admin'))
 
     if request.method == 'POST':
@@ -1126,6 +1416,8 @@ def dashboard():
     min_amount = WEEKLY_RATE + current_fine
     deadline_info = get_deadline_info(pkg)
     can_change_pkg, pkg_lock_until = can_change_package(user)
+    if impersonating:
+        can_change_pkg = True
 
     latest_announcement = Announcement.query.order_by(Announcement.id.desc()).first()
     last_seen_id = user.last_seen_announcement_id or 0
@@ -1151,6 +1443,7 @@ def dashboard():
     return render_template(
         'dashboard.html',
         user=user,
+        impersonating=impersonating,
         contributions=contributions,
         loans=loans,
         feedbacks=feedbacks,
@@ -1190,7 +1483,7 @@ def update_profile_pic():
     else:
         flash('Please select a valid image file.')
 
-    if user.username == 'admin':
+    if user.username == 'admin' and not is_impersonating():
         return redirect(url_for('admin'))
     return redirect(url_for('dashboard'))
 
@@ -1202,7 +1495,7 @@ def top_up_wallet():
     user = db.session.get(User, session['user_id'])
     if not user:
         return redirect(url_for('login'))
-    if user.username == 'admin':
+    if user.username == 'admin' and not is_impersonating():
         return redirect(url_for('admin'))
 
     try:
@@ -1210,7 +1503,10 @@ def top_up_wallet():
         if amount <= 0:
             raise ValueError()
     except (ValueError, TypeError):
-        flash('Invalid top-up amount.')
+        msg = 'Invalid top-up amount.'
+        if is_ajax_request():
+            return {'ok': False, 'message': msg}, 400
+        flash(msg)
         return redirect(url_for('dashboard'))
 
     phone = (request.form.get('mpesa_phone') or user.phone_number or '').strip()
@@ -1227,7 +1523,7 @@ def top_up_wallet():
     db.session.commit()
 
     if use_stk:
-        _, stk_msg = trigger_stk_push(
+        stk_ok, stk_msg, checkout_id = trigger_stk_push(
             phone_number=phone,
             amount=amount,
             user_id=user.id,
@@ -1236,6 +1532,12 @@ def top_up_wallet():
             account_reference=f'WALLET-{user.id}',
             transaction_desc='Wallet Topup',
         )
+        if is_ajax_request():
+            return {
+                'ok': bool(stk_ok and checkout_id),
+                'checkout_request_id': checkout_id,
+                'message': stk_msg,
+            }
         flash(f'Wallet top-up request of {amount:.2f} KES recorded. {stk_msg}')
     else:
         flash(f'Wallet top-up request of {amount:.2f} KES submitted successfully. Waiting for admin approval.')
@@ -1249,7 +1551,7 @@ def contribute():
     user = db.session.get(User, session['user_id'])
     if not user:
         return redirect(url_for('login'))
-    if user.username == 'admin':
+    if user.username == 'admin' and not is_impersonating():
         return redirect(url_for('admin'))
 
     payment_method = request.form.get('payment_method', 'Mpesa')
@@ -1263,7 +1565,10 @@ def contribute():
         if amount <= 0 or weeks_count < 1:
             raise ValueError()
     except (ValueError, TypeError):
-        flash('Invalid contribution amount or weeks count.')
+        msg = 'Invalid contribution amount or weeks count.'
+        if is_ajax_request() and payment_method == 'Mpesa' and use_stk:
+            return {'ok': False, 'message': msg}, 400
+        flash(msg)
         return redirect(url_for('dashboard'))
 
     if payment_method == 'Wallet' and (user.wallet_balance or 0.0) < amount:
@@ -1279,6 +1584,8 @@ def contribute():
             status='Pending',
         )
         if err:
+            if is_ajax_request() and payment_method == 'Mpesa' and use_stk:
+                return {'ok': False, 'message': err}, 400
             flash(err)
             return redirect(url_for('dashboard'))
 
@@ -1287,8 +1594,11 @@ def contribute():
             db.session.commit()
 
         stk_note = ''
+        checkout_id = None
+        stk_ok = False
+        stk_msg = ''
         if payment_method == 'Mpesa' and use_stk:
-            _, stk_msg = trigger_stk_push(
+            stk_ok, stk_msg, checkout_id = trigger_stk_push(
                 phone_number=mpesa_phone,
                 amount=amount,
                 user_id=user.id,
@@ -1298,6 +1608,13 @@ def contribute():
                 transaction_desc='SACCO Contrib',
             )
             stk_note = f' {stk_msg}'
+
+        if is_ajax_request() and payment_method == 'Mpesa' and use_stk:
+            return {
+                'ok': bool(stk_ok and checkout_id),
+                'checkout_request_id': checkout_id,
+                'message': stk_msg,
+            }
 
         msg = (
             f"Contribution split submitted: {split['weekly_amount']:.2f} KES Weekly, "
@@ -1324,8 +1641,11 @@ def contribute():
     db.session.commit()
 
     stk_note = ''
+    checkout_id = None
+    stk_ok = False
+    stk_msg = ''
     if payment_method == 'Mpesa' and use_stk:
-        _, stk_msg = trigger_stk_push(
+        stk_ok, stk_msg, checkout_id = trigger_stk_push(
             phone_number=mpesa_phone,
             amount=amount,
             user_id=user.id,
@@ -1335,6 +1655,13 @@ def contribute():
             transaction_desc='SACCO Contrib',
         )
         stk_note = f' {stk_msg}'
+
+    if is_ajax_request() and payment_method == 'Mpesa' and use_stk:
+        return {
+            'ok': bool(stk_ok and checkout_id),
+            'checkout_request_id': checkout_id,
+            'message': stk_msg,
+        }
 
     flash(f'Contribution submitted successfully.{stk_note}')
     return redirect(url_for('dashboard'))
@@ -1347,7 +1674,7 @@ def request_loan():
     user = db.session.get(User, session['user_id'])
     if not user:
         return redirect(url_for('login'))
-    if user.username == 'admin':
+    if user.username == 'admin' and not is_impersonating():
         return redirect(url_for('admin'))
 
     try:
@@ -1402,7 +1729,7 @@ def submit_feedback():
     user = db.session.get(User, session['user_id'])
     if not user:
         return redirect(url_for('login'))
-    if user.username == 'admin':
+    if user.username == 'admin' and not is_impersonating():
         return redirect(url_for('admin'))
 
     message = request.form.get('message')
@@ -1437,7 +1764,7 @@ def publish_announcement():
     db.session.commit()
     flash('Announcement broadcasted successfully across all accounts!')
 
-    if publisher_user.username == 'admin':
+    if publisher_user.username == 'admin' and not is_impersonating():
         return redirect(url_for('admin'))
     return redirect(url_for('dashboard'))
 
@@ -1647,6 +1974,11 @@ def admin():
     members = User.query.all()
     announcements = Announcement.query.order_by(Announcement.date_posted.desc()).all()
 
+    active_fines = [
+        c for c in all_contribs
+        if c.account_type == 'Defaulter Fine' or (c.fine_amount and c.fine_amount > 0)
+    ]
+
     approved_contribs = [c for c in all_contribs if c.status == 'Approved']
 
     total_weekly = sum(c.amount for c in approved_contribs if c.account_type == 'Weekly Contribution')
@@ -1693,6 +2025,7 @@ def admin():
         user=admin_user,
         admin_user=admin_user,
         all_contribs=all_contribs,
+        active_fines=active_fines,
         all_loans=all_loans,
         feedbacks=feedbacks,
         members=members,
