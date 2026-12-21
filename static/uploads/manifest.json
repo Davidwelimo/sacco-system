@@ -1,0 +1,9 @@
+SaccoSystem/
+├── app.py
+├── templates/
+└── static/
+    ├── manifest.json   <-- paste it here
+    ├── sw.js
+    └── icons/
+        ├── icon-192.png
+        └── icon-512.png
