@@ -273,6 +273,12 @@
             border-left: 5px solid #be123c;
         }
         .balance-card.wallet-highlight p { color: #881337; }
+        .balance-card.fine-highlight {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            border-left: 5px solid var(--danger);
+        }
+        .balance-card.fine-highlight p { color: var(--danger); }
 
         .section-box {
             background: var(--card-bg);
@@ -602,6 +608,10 @@
                         <h4>Collateral Damage</h4>
                         <p>{{ "%.2f"|format(user.collateral_balance or 0.0) }} KES</p>
                     </div>
+                    <div class="balance-card fine-highlight">
+                        <h4>Unpaid Fines (Cumulative)</h4>
+                        <p>{{ "%.2f"|format(cumulative_unpaid_fines or 0.0) }} KES</p>
+                    </div>
                 </div>
 
                 <div class="section-box" style="border-left: 5px solid var(--primary);">
@@ -609,7 +619,7 @@
                     <p style="font-size: 0.9rem; color: var(--muted); margin-top: 0;">
                         Current Package: <strong>{{ (user.contribution_package or 'weekly')|capitalize }}</strong>.
                         Weekly rate is 150 KES/week + 50 KES collateral every 2 weeks.
-                        Fines: 50 KES after Sunday 11:59 PM (weekly) or 150 KES after month-end 11:59 PM (monthly).
+                        Fines: 50 KES after Sunday 11:59 PM (weekly) or 150 KES after month-end 11:59 PM (monthly), stacking until paid.
                     </p>
 
                     <div id="deadline-countdown-box" style="background: #fff7ed; border: 1px solid #fed7aa; border-radius: 6px; padding: 12px 15px; margin-bottom: 1rem;">
@@ -625,9 +635,12 @@
                         </div>
                     </div>
 
-                    {% if is_late_status %}
+                    {% if is_late_status or (cumulative_unpaid_fines or 0) > 0 %}
                     <div class="fine-banner">
-                        Deadline passed for your current schedule — an applicable fine of <strong>{{ "%.2f"|format(current_fine) }} KES</strong> applies to new package contributions.
+                        Cumulative unpaid fines: <strong>{{ "%.2f"|format(cumulative_unpaid_fines or 0.0) }} KES</strong>.
+                        {% if current_fine > 0 %}
+                        Current period penalty: <strong>{{ "%.2f"|format(current_fine) }} KES</strong>.
+                        {% endif %}
                     </div>
                     {% else %}
                     <div class="ontime-banner">
@@ -661,8 +674,8 @@
                     <form action="{{ url_for('contribute') }}" method="POST" data-stk-form="true">
                         <label>Account Type:</label>
                         <select name="account_type" required>
-                            <option value="Package Contribution">Package Contribution (Auto-splits Weekly, Collateral, Fine &amp; Extra to Wallet)</option>
-                            <option value="Weekly Contribution">Weekly Contribution (Min: {{ min_amount }} KES)</option>
+                            <option value="Package Contribution">Package Contribution (Auto-splits Weekly, Collateral, Cumulative Fines &amp; Extra to Wallet)</option>
+                            <option value="Weekly Contribution">Weekly Contribution (Min: {{ "%.2f"|format(min_amount or 150.0) }} KES)</option>
                             <option value="Personal Savings">Personal Savings</option>
                             <option value="Loan Repayment">Loan Repayment</option>
                             <option value="Collateral Damage">Collateral Damage</option>

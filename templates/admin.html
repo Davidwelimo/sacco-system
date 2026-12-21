@@ -198,7 +198,7 @@
                 </div>
                 <div class="stat-card" style="border-left: 4px solid var(--danger);">
                     <h4>Total Defaulter Fines</h4>
-                    <p class="stat-value" style="color: var(--danger);">{{ "%.2f"|format(total_fines or 0.0) }} KES</p>
+                    <p class="stat-value" style="color: var(--danger);">{{ "%.2f"|format(total_unpaid_fines if total_unpaid_fines is defined else (total_fines or 0.0)) }} KES</p>
                 </div>
                 <div class="stat-card">
                     <h4>Grand Total (Approved)</h4>
@@ -381,6 +381,7 @@
                                 <th>Weekly Contrib.</th>
                                 <th>Personal Savings</th>
                                 <th>Collateral</th>
+                                <th>Unpaid Fines</th>
                                 <th>Total Balance</th>
                                 <th>Account Status</th>
                             </tr>
@@ -394,11 +395,12 @@
                                 <td>{{ "%.2f"|format(summary.weekly_total) }} KES</td>
                                 <td>{{ "%.2f"|format(summary.savings_total) }} KES</td>
                                 <td>{{ "%.2f"|format(summary.collateral_total) }} KES</td>
+                                <td style="color: var(--danger); font-weight: 600;">{{ "%.2f"|format(summary.unpaid_fines or 0.0) }} KES</td>
                                 <td><strong>{{ "%.2f"|format(summary.grand_total if summary.grand_total is defined else (summary.weekly_total + summary.savings_total + summary.collateral_total)) }} KES</strong></td>
                                 <td><span style="color: var(--success); font-weight: 600;">Active</span></td>
                             </tr>
                             {% else %}
-                            <tr><td colspan="8" style="text-align:center;">No member summaries available.</td></tr>
+                            <tr><td colspan="9" style="text-align:center;">No member summaries available.</td></tr>
                             {% endfor %}
                         </tbody>
                     </table>
