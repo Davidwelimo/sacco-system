@@ -10,129 +10,287 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}">
     <style>
-        :root { 
-            --primary: #1e3a8a; 
-            --success: #059669; 
-            --danger: #dc2626; 
-            --bg: #f8fafc; 
-            --card-bg: #ffffff; 
-            --text: #1e293b; 
+        :root {
+            --primary: #1e3a8a;
+            --primary-hover: #1d4ed8;
+            --success: #059669;
+            --success-hover: #047857;
+            --danger: #dc2626;
+            --danger-hover: #b91c1c;
+            --warning: #d97706;
+            --warning-hover: #b45309;
+            --info: #0284c7;
+            --info-hover: #0369a1;
+            --bg: #f8fafc;
+            --card-bg: #ffffff;
+            --text: #1e293b;
+            --muted: #64748b;
             --border: #e2e8f0;
             --sidebar-bg: #1e293b;
             --sidebar-hover: #334155;
         }
         * { box-sizing: border-box; }
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--bg); color: var(--text); margin: 0; padding: 0; display: flex; height: 100vh; overflow: hidden; }
-        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
         /* Sidebar Styles */
-        .sidebar { width: 260px; background-color: var(--sidebar-bg); color: white; display: flex; flex-direction: column; justify-content: space-between; flex-shrink: 0; }
-        .sidebar-brand { padding: 1.5rem; font-size: 1.2rem; font-weight: bold; border-bottom: 1px solid #334155; display: flex; align-items: center; gap: 10px; }
+        .sidebar {
+            width: 260px;
+            background-color: var(--sidebar-bg);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            flex-shrink: 0;
+        }
+        .sidebar-brand {
+            padding: 1.5rem;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-bottom: 1px solid #334155;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
         .sidebar-menu { list-style: none; padding: 0; margin: 0; }
-        .sidebar-menu li a { display: block; padding: 1rem 1.5rem; color: #cbd5e1; text-decoration: none; transition: 0.2s; font-size: 0.95rem; }
-        .sidebar-menu li a:hover, .sidebar-menu li a.active { background-color: var(--sidebar-hover); color: white; border-left: 4px solid #3b82f6; }
+        .sidebar-menu li a {
+            display: block;
+            padding: 1rem 1.5rem;
+            color: #cbd5e1;
+            text-decoration: none;
+            transition: 0.2s;
+            font-size: 0.95rem;
+        }
+        .sidebar-menu li a:hover,
+        .sidebar-menu li a.active {
+            background-color: var(--sidebar-hover);
+            color: white;
+            border-left: 4px solid #3b82f6;
+        }
         .sidebar-footer { padding: 1.5rem; border-top: 1px solid #334155; }
         .sidebar-footer a { color: #f87171; text-decoration: none; font-weight: 500; }
 
         /* Profile Widget in Sidebar */
-        .sidebar-profile { padding: 1.25rem 1.5rem; border-bottom: 1px solid #334155; display: flex; align-items: center; gap: 12px; }
-        .sidebar-avatar { width: 45px; height: 45px; border-radius: 50%; object-fit: cover; border: 2px solid #3b82f6; background-color: #334155; display: flex; align-items: center; justify-content: center; font-weight: bold; color: white; font-size: 1.1rem; }
-        .sidebar-user-info h4 { margin: 0; font-size: 0.9rem; color: white; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
+        .sidebar-profile {
+            padding: 1.25rem 1.5rem;
+            border-bottom: 1px solid #334155;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .sidebar-avatar {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid #3b82f6;
+            background-color: #334155;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: white;
+            font-size: 1.1rem;
+            flex-shrink: 0;
+        }
+        .sidebar-user-info h4 {
+            margin: 0;
+            font-size: 0.9rem;
+            color: white;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 160px;
+        }
         .sidebar-user-info span { font-size: 0.75rem; color: #94a3b8; }
-        .avatar-upload-btn { font-size: 0.75rem; color: #38bdf8; text-decoration: none; margin-top: 2px; display: inline-block; }
+        .avatar-upload-btn {
+            font-size: 0.75rem;
+            color: #38bdf8;
+            text-decoration: none;
+            margin-top: 2px;
+            display: inline-block;
+        }
         .avatar-upload-btn:hover { text-decoration: underline; }
 
         /* Main Content Wrapper */
         .main-content { flex: 1; display: flex; flex-direction: column; overflow-y: auto; }
-        header { background-color: white; color: var(--text); padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        header {
+            background-color: white;
+            color: var(--text);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+        }
         header h2 { margin: 0; font-size: 1.3rem; color: var(--primary); }
-        header div a { color: var(--primary); text-decoration: none; margin-left: 15px; font-weight: 600; font-size: 0.9rem; }
+        header div a {
+            color: var(--primary);
+            text-decoration: none;
+            margin-left: 15px;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
         header div a:hover { text-decoration: underline; }
 
         .container { max-width: 1200px; margin: 2rem auto; padding: 0 2rem; width: 100%; }
-        .alert { background: #dbeafe; border-left: 4px solid var(--primary); padding: 10px 15px; margin-bottom: 1.5rem; border-radius: 4px; color: #1e40af; }
-        
+        .alert {
+            background: #dbeafe;
+            border-left: 4px solid var(--primary);
+            padding: 10px 15px;
+            margin-bottom: 1.5rem;
+            border-radius: 4px;
+            color: #1e40af;
+        }
+
         /* Stats Grid Cards */
-        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
-        .stat-card { background: var(--card-bg); padding: 1.25rem; border-radius: 8px; border: 1px solid var(--border); box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
-        .stat-card h4 { margin: 0 0 0.5rem 0; font-size: 0.85rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+        .stat-card {
+            background: var(--card-bg);
+            padding: 1.25rem;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+        }
+        .stat-card h4 {
+            margin: 0 0 0.5rem 0;
+            font-size: 0.85rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
         .stat-card .stat-value { margin: 0; font-size: 1.4rem; font-weight: bold; color: var(--primary); }
 
-        .section-box { background: var(--card-bg); padding: 1.5rem; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 2rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
-        h3 { color: var(--primary); margin-top: 0; font-size: 1.1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.75rem; }
-        
+        .section-box {
+            background: var(--card-bg);
+            padding: 1.5rem;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            margin-bottom: 2rem;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+        }
+        h3 {
+            color: var(--primary);
+            margin-top: 0;
+            font-size: 1.1rem;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 0.75rem;
+        }
+
         /* Table Responsive Wrapper */
         .table-responsive { width: 100%; overflow-x: auto; }
         table { width: 100%; border-collapse: collapse; margin-top: 1rem; white-space: nowrap; }
         th, td { padding: 0.75rem; text-align: left; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
         th { background-color: #f1f5f9; color: #334155; font-weight: 600; }
-        
-        button { padding: 0.4rem 0.8rem; border-radius: 4px; border: none; font-weight: 600; cursor: pointer; color: white; transition: background 0.2s; }
-        .btn-approve { background-color: var(--success); }
-        .btn-approve:hover { background-color: #047857; }
-        .btn-reject { background-color: #d97706; }
-        .btn-reject:hover { background-color: #b45309; }
-        .btn-delete { background-color: var(--danger); }
-        .btn-delete:hover { background-color: #b91c1c; }
-        .btn-save { background-color: var(--primary); padding: 0.25rem 0.5rem; font-size: 0.85rem; margin-left: 5px; }
-        .btn-save:hover { background-color: #1d4ed8; }
-        .btn-remote { background-color: #0284c7; padding: 0.65rem 1.2rem; font-size: 0.9rem; }
-        .btn-remote:hover { background-color: #0369a1; }
 
-        input, textarea, select.role-select { padding: 0.4rem; border: 1px solid var(--border); border-radius: 4px; font-size: 0.85rem; background-color: #fff; font-family: inherit; }
-        input, textarea { width: 100%; padding: 0.75rem; box-sizing: border-box; margin-bottom: 1rem; }
+        .badge {
+            display: inline-block;
+            padding: 0.2rem 0.55rem;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+        .badge-pending { background: #fef3c7; color: #92400e; }
+        .badge-approved { background: #d1fae5; color: #065f46; }
+        .badge-declined { background: #fee2e2; color: #991b1b; }
+
+        button {
+            padding: 0.4rem 0.8rem;
+            border-radius: 4px;
+            border: none;
+            font-weight: 600;
+            cursor: pointer;
+            color: white;
+            transition: background 0.2s;
+        }
+        .btn-approve { background-color: var(--success); }
+        .btn-approve:hover { background-color: var(--success-hover); }
+        .btn-reject { background-color: var(--warning); }
+        .btn-reject:hover { background-color: var(--warning-hover); }
+        .btn-delete { background-color: var(--danger); }
+        .btn-delete:hover { background-color: var(--danger-hover); }
+        .btn-save { background-color: var(--primary); padding: 0.25rem 0.5rem; font-size: 0.85rem; margin-left: 5px; }
+        .btn-save:hover { background-color: var(--primary-hover); }
+        .btn-remote { background-color: var(--info); padding: 0.65rem 1.2rem; font-size: 0.9rem; }
+        .btn-remote:hover { background-color: var(--info-hover); }
+
+        input, textarea, select.role-select {
+            padding: 0.4rem;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            font-size: 0.85rem;
+            background-color: #fff;
+            font-family: inherit;
+        }
+        input, textarea { width: 100%; padding: 0.75rem; margin-bottom: 1rem; }
         label { display: block; margin-bottom: 0.4rem; font-weight: 500; font-size: 0.9rem; color: #334155; }
 
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            align-items: end;
+        }
+        .inline-form { display: inline; }
+
         /* Modal Styles for Profile Picture Upload */
-        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); align-items: center; justify-content: center; }
-        .modal-content { background-color: white; padding: 2rem; border-radius: 8px; width: 100%; max-width: 400px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
-        .close-modal { float: right; font-size: 1.5rem; font-weight: bold; cursor: pointer; color: #64748b; }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-content {
+            background-color: white;
+            padding: 2rem;
+            border-radius: 8px;
+            width: 100%;
+            max-width: 400px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .close-modal { float: right; font-size: 1.5rem; font-weight: bold; cursor: pointer; color: var(--muted); }
         .close-modal:hover { color: var(--text); }
-        
+
         @media (max-width: 768px) {
-            body {
-                flex-direction: column !important;
-                height: auto !important;
-                overflow: auto !important;
-            }
-            .sidebar {
-                width: 100% !important;
-                height: auto !important;
-            }
-            .main-content {
-                height: auto !important;
-                overflow-y: visible !important;
-            }
-            header {
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 10px;
-                padding: 1rem;
-            }
-            header div {
-                margin-left: 0 !important;
-            }
-            header div a {
-                margin-left: 0;
-                margin-right: 15px;
-            }
-            .container {
-                padding: 0 1rem !important;
-                margin: 1rem auto !important;
-            }
-            .section-box {
-                padding: 1rem;
-            }
+            body { flex-direction: column; height: auto; overflow: auto; }
+            .sidebar { width: 100%; height: auto; }
+            .main-content { height: auto; overflow-y: visible; }
+            header { flex-direction: column; align-items: flex-start; gap: 10px; padding: 1rem; }
+            header div { margin-left: 0; }
+            header div a { margin-left: 0; margin-right: 15px; }
+            .container { padding: 0 1rem; margin: 1rem auto; }
+            .section-box { padding: 1rem; }
         }
     </style>
 </head>
 <body>
     <!-- Left Dark Sidebar -->
-    <div class="sidebar">
+    <aside class="sidebar">
         <div>
             <div class="sidebar-brand">
                 <span>🏛️ SACCO Portal</span>
             </div>
-            
+
             <!-- User Profile Widget in Sidebar -->
             <div class="sidebar-profile">
                 {% if user.profile_pic %}
@@ -160,7 +318,7 @@
         <div class="sidebar-footer">
             <a href="{{ url_for('logout') }}">Logout</a>
         </div>
-    </div>
+    </aside>
 
     <!-- Main Content Area -->
     <div class="main-content">
@@ -173,17 +331,17 @@
             </div>
         </header>
 
-        <div class="container">
+        <main class="container">
             {% with messages = get_flashed_messages() %}
               {% if messages %}
-                <div class="alert">
+                <div class="alert" role="status">
                     {% for msg in messages %}<p style="margin:0;">{{ msg }}</p>{% endfor %}
                 </div>
               {% endif %}
             {% endwith %}
 
             <!-- Aggregate Totals Overview Cards -->
-            <div class="stats-grid">
+            <section class="stats-grid" aria-label="Financial Totals">
                 <div class="stat-card">
                     <h4>Weekly Contributions</h4>
                     <p class="stat-value">{{ "%.2f"|format(total_weekly) }} KES</p>
@@ -204,17 +362,17 @@
                     <h4>Grand Total (Approved)</h4>
                     <p class="stat-value" style="color: var(--success);">{{ "%.2f"|format(grand_total) }} KES</p>
                 </div>
-            </div>
+            </section>
 
             <!-- Password-Protected Remote Member Dashboard Access -->
-            <div class="section-box" style="border-left: 5px solid #0284c7;">
+            <section class="section-box" style="border-left: 5px solid var(--info);">
                 <h3>Remote Member Account Access (Password-Protected)</h3>
-                <p style="color: #64748b; font-size: 0.9rem; margin-top: 0;">
+                <p style="color: var(--muted); font-size: 0.9rem; margin-top: 0;">
                     Select any member account and enter the remote-access button password to open their dashboard without needing their login credentials. Changing this button password only affects remote access.
                 </p>
 
                 <form action="{{ url_for('admin_impersonate') }}" method="POST" style="margin-bottom: 1.5rem;">
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; align-items: end;">
+                    <div class="form-grid">
                         <div>
                             <label for="remote_member_select">Select Member Account:</label>
                             <select id="remote_member_select" name="user_id" class="role-select" style="width: 100%; padding: 0.75rem; margin-bottom: 1rem;" required>
@@ -238,7 +396,7 @@
                 <details style="border-top: 1px solid var(--border); padding-top: 1rem;">
                     <summary style="cursor: pointer; font-weight: 600; color: var(--primary);">Change Remote Access Button Password</summary>
                     <form action="{{ url_for('update_remote_access_password') }}" method="POST" style="margin-top: 1rem;">
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; align-items: end;">
+                        <div class="form-grid">
                             <div>
                                 <label for="new_remote_password">New Button Password:</label>
                                 <input id="new_remote_password" type="password" name="new_remote_password" placeholder="At least 4 characters" required>
@@ -253,13 +411,13 @@
                         </div>
                     </form>
                 </details>
-            </div>
+            </section>
 
             <!-- Record Past / Cash Payment to Member Account -->
-            <div class="section-box">
+            <section class="section-box">
                 <h3>Record Past / Cash Payment to Member Account</h3>
                 <form action="{{ url_for('admin_record_payment') }}" method="POST">
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+                    <div class="form-grid">
                         <div>
                             <label for="payment_member">Member Account:</label>
                             <select id="payment_member" name="user_id" class="role-select" style="width: 100%; padding: 0.75rem; margin-bottom: 1rem;" required>
@@ -298,10 +456,42 @@
                     </div>
                     <button type="submit" class="btn-approve" style="padding: 0.7rem 1.25rem;">Record Payment</button>
                 </form>
-            </div>
+            </section>
+
+            <!-- Add Defaulter Fine to Member -->
+            <section class="section-box" style="border-left: 5px solid var(--danger);">
+                <h3>Add Defaulter Fine to Member</h3>
+                <form action="{{ url_for('admin_add_fine') }}" method="POST">
+                    <div class="form-grid">
+                        <div>
+                            <label for="fine_member">Member Account:</label>
+                            <select id="fine_member" name="user_id" class="role-select" style="width: 100%; padding: 0.75rem; margin-bottom: 1rem;" required>
+                                {% for member in members %}
+                                    {% if member.username != 'admin' %}
+                                    <option value="{{ member.id }}">{{ member.username }} ({{ member.role }})</option>
+                                    {% endif %}
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label for="fine_amount">Fine Amount (KES):</label>
+                            <input id="fine_amount" type="number" step="0.01" min="0.01" name="amount" placeholder="e.g. 50.00" required>
+                        </div>
+                        <div>
+                            <label for="fine_reason">Reason / Tag:</label>
+                            <input id="fine_reason" type="text" name="reason" placeholder="e.g. missed-meeting">
+                        </div>
+                        <div>
+                            <label for="fine_date">Effective Date:</label>
+                            <input id="fine_date" type="datetime-local" name="date_made">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn-delete" style="padding: 0.7rem 1.25rem;">Add Fine</button>
+                </form>
+            </section>
 
             <!-- Manage Defaulter Fines -->
-            <div class="section-box">
+            <section class="section-box">
                 <h3>Manage Defaulter Fines</h3>
                 <div class="table-responsive">
                     <table>
@@ -315,9 +505,9 @@
                                 <td>{{ f.date_made.strftime('%Y-%m-%d %H:%M') if f.date_made else 'N/A' }}</td>
                                 <td>{{ f.user.username if f.user else 'N/A' }}</td>
                                 <td>{{ "%.2f"|format(f.fine_amount if (f.fine_amount and f.fine_amount > 0) else f.amount) }} KES</td>
-                                <td>{{ f.status }}</td>
+                                <td><span class="badge badge-pending">{{ f.status }}</span></td>
                                 <td>
-                                    <form action="{{ url_for('admin_drop_fine', contrib_id=f.id) }}" method="POST" style="display:inline;" onsubmit="return confirm('Drop this defaulter fine?');">
+                                    <form action="{{ url_for('admin_drop_fine', contrib_id=f.id) }}" method="POST" class="inline-form" onsubmit="return confirm('Drop this defaulter fine?');">
                                         <button type="submit" class="btn-delete">Drop Fine</button>
                                     </form>
                                 </td>
@@ -328,36 +518,36 @@
                         </tbody>
                     </table>
                 </div>
-            </div>
+            </section>
 
             <!-- SACCO Configuration & Reports Section -->
-            <div class="section-box">
-                <h3>SACCO Configuration & Reports</h3>
+            <section class="section-box">
+                <h3>SACCO Configuration &amp; Reports</h3>
                 <div style="display: flex; gap: 2rem; flex-wrap: wrap; align-items: flex-end;">
                     <form action="{{ url_for('update_settings') }}" method="POST" style="flex: 1; min-width: 280px; margin-bottom: 0;">
-                        <label>Minimum Weekly Contribution Amount (KES):</label>
+                        <label for="min_weekly_contribution">Minimum Weekly Contribution Amount (KES):</label>
                         <div style="display: flex; gap: 10px;">
-                            <input type="number" step="0.01" name="min_weekly_contribution" value="{{ current_min_weekly }}" required style="margin-bottom:0;">
+                            <input id="min_weekly_contribution" type="number" step="0.01" name="min_weekly_contribution" value="{{ current_min_weekly }}" required style="margin-bottom:0;">
                             <button type="submit" style="background-color: var(--primary); white-space: nowrap;">Update Limit</button>
                         </div>
                     </form>
                     <form action="{{ url_for('update_mpesa_till') }}" method="POST" style="flex: 1; min-width: 280px; margin-bottom: 0;">
-                        <label>Active M-Pesa Till Number (STK Push):</label>
+                        <label for="mpesa_till_number">Active M-Pesa Till Number (STK Push):</label>
                         <div style="display: flex; gap: 10px;">
-                            <input type="text" name="mpesa_till_number" value="{{ mpesa_till_number or '' }}" placeholder="Enter Till Number when ready" style="margin-bottom:0;">
+                            <input id="mpesa_till_number" type="text" name="mpesa_till_number" value="{{ mpesa_till_number or '' }}" placeholder="Enter Till Number when ready" style="margin-bottom:0;">
                             <button type="submit" style="background-color: var(--primary); white-space: nowrap;">Save Till</button>
                         </div>
-                        <small style="color: #64748b; display: block; margin-top: 4px;">
+                        <small style="color: var(--muted); display: block; margin-top: 4px;">
                             Status: {% if mpesa_till_number %}Active ({{ mpesa_till_number }}){% else %}Not set yet — STK Push stays ready until saved{% endif %}
                         </small>
                     </form>
                     <form action="{{ url_for('update_mpesa_shortcode') }}" method="POST" style="flex: 1; min-width: 280px; margin-bottom: 0;">
-                        <label>M-Pesa Store / Business Shortcode:</label>
+                        <label for="mpesa_business_shortcode">M-Pesa Store / Business Shortcode:</label>
                         <div style="display: flex; gap: 10px;">
-                            <input type="text" name="mpesa_business_shortcode" value="{{ mpesa_business_shortcode or '' }}" placeholder="Store number or leave blank to use Till" style="margin-bottom:0;">
+                            <input id="mpesa_business_shortcode" type="text" name="mpesa_business_shortcode" value="{{ mpesa_business_shortcode or '' }}" placeholder="Store number or leave blank to use Till" style="margin-bottom:0;">
                             <button type="submit" style="background-color: var(--primary); white-space: nowrap;">Save Shortcode</button>
                         </div>
-                        <small style="color: #64748b; display: block; margin-top: 4px;">
+                        <small style="color: var(--muted); display: block; margin-top: 4px;">
                             Used as BusinessShortCode: {{ mpesa_business_shortcode or mpesa_till_number or 'Not set' }}
                         </small>
                     </form>
@@ -366,11 +556,11 @@
                         <a href="{{ url_for('monthly_report') }}" style="display: inline-block; padding: 0.75rem 1.5rem; background-color: var(--success); color: white; text-decoration: none; border-radius: 4px; font-weight: 600; text-align: center;">View Monthly General Report</a>
                     </div>
                 </div>
-            </div>
+            </section>
 
             <!-- Member Account Summary View Section -->
-            <div class="section-box">
-                <h3>Member Account Summaries & Status</h3>
+            <section class="section-box">
+                <h3>Member Account Summaries &amp; Status</h3>
                 <div class="table-responsive">
                     <table>
                         <thead>
@@ -405,10 +595,10 @@
                         </tbody>
                     </table>
                 </div>
-            </div>
+            </section>
 
             <!-- Wallet Transfer Approvals Section -->
-            <div class="section-box">
+            <section class="section-box">
                 <h3>Wallet Transfer Approvals</h3>
                 <div class="table-responsive">
                     <table>
@@ -428,14 +618,16 @@
                                 <td>{{ wt.id }}</td>
                                 <td>{{ wt.date_made.strftime('%Y-%m-%d %H:%M') if wt.date_made else 'N/A' }}</td>
                                 <td>{{ wt.user.username if wt.user else 'N/A' }}</td>
-                                <td>{{ wt.amount }} KES</td>
-                                <td>{{ wt.status }}</td>
+                                <td>{{ "%.2f"|format(wt.amount) }} KES</td>
+                                <td>
+                                    <span class="badge {% if wt.status == 'Approved' %}badge-approved{% elif wt.status == 'Declined' %}badge-declined{% else %}badge-pending{% endif %}">{{ wt.status }}</span>
+                                </td>
                                 <td>
                                     {% if wt.status == 'Pending' %}
-                                    <form action="{{ url_for('approve_contrib', contrib_id=wt.id) }}" method="POST" style="display:inline;">
+                                    <form action="{{ url_for('approve_contrib', contrib_id=wt.id) }}" method="POST" class="inline-form">
                                         <button type="submit" class="btn-approve">Approve</button>
                                     </form>
-                                    <form action="{{ url_for('reject_contrib', contrib_id=wt.id) }}" method="POST" style="display:inline;">
+                                    <form action="{{ url_for('reject_contrib', contrib_id=wt.id) }}" method="POST" class="inline-form">
                                         <button type="submit" class="btn-reject">Reject</button>
                                     </form>
                                     {% endif %}
@@ -447,10 +639,10 @@
                         </tbody>
                     </table>
                 </div>
-            </div>
+            </section>
 
             <!-- Manage System Users Section -->
-            <div class="section-box">
+            <section class="section-box">
                 <h3>Manage System Users</h3>
                 <div class="table-responsive">
                     <table>
@@ -464,8 +656,8 @@
                                 <td>{{ member.email }}</td>
                                 <td>
                                     {% if member.username != 'admin' %}
-                                    <form action="{{ url_for('update_role', user_id=member.id) }}" method="POST" style="display:inline;">
-                                        <select name="role" class="role-select">
+                                    <form action="{{ url_for('update_role', user_id=member.id) }}" method="POST" class="inline-form">
+                                        <select name="role" class="role-select" aria-label="Role for {{ member.username }}">
                                             <option value="HR MANAGER" {% if member.role == 'HR MANAGER' %}selected{% endif %}>HR MANAGER</option>
                                             <option value="ICT DIRECTOR" {% if member.role == 'ICT DIRECTOR' %}selected{% endif %}>ICT DIRECTOR</option>
                                             <option value="FINANCE CHAIRMAN" {% if member.role == 'FINANCE CHAIRMAN' %}selected{% endif %}>FINANCE CHAIRMAN</option>
@@ -478,14 +670,14 @@
                                 </td>
                                 <td>
                                     {% if member.username != 'admin' %}
-                                    <form action="{{ url_for('admin_generate_otp', user_id=member.id) }}" method="POST" style="display:inline;">
-                                        <button type="submit" style="background-color: #d97706; padding: 0.25rem 0.5rem; font-size: 0.85rem;">Send OTP</button>
+                                    <form action="{{ url_for('admin_generate_otp', user_id=member.id) }}" method="POST" class="inline-form">
+                                        <button type="submit" style="background-color: var(--warning); padding: 0.25rem 0.5rem; font-size: 0.85rem;">Send OTP</button>
                                     </form>
-                                    <form action="{{ url_for('delete_user', user_id=member.id) }}" method="POST" style="display:inline; margin-left: 4px;" onsubmit="return confirm('Are you sure you want to remove this user?');">
+                                    <form action="{{ url_for('delete_user', user_id=member.id) }}" method="POST" class="inline-form" style="margin-left: 4px;" onsubmit="return confirm('Are you sure you want to remove this user?');">
                                         <button type="submit" class="btn-delete" style="padding: 0.25rem 0.5rem; font-size: 0.85rem;">Remove</button>
                                     </form>
                                     {% else %}
-                                    <span style="color: #64748b; font-size: 0.85rem;">Protected</span>
+                                    <span style="color: var(--muted); font-size: 0.85rem;">Protected</span>
                                     {% endif %}
                                 </td>
                             </tr>
@@ -495,10 +687,10 @@
                         </tbody>
                     </table>
                 </div>
-            </div>
+            </section>
 
             <!-- Manage Contributions Section -->
-            <div class="section-box">
+            <section class="section-box">
                 <h3>Manage Contributions</h3>
                 <div class="table-responsive">
                     <table>
@@ -512,24 +704,26 @@
                                 <td>{{ c.date_made.strftime('%Y-%m-%d %H:%M') }}</td>
                                 <td>{{ c.user.username if c.user else 'N/A' }}</td>
                                 <td>{{ c.account_type }}</td>
-                                <td>{{ c.amount }} KES</td>
-                                <td>{{ c.status }}</td>
+                                <td>{{ "%.2f"|format(c.amount) }} KES</td>
+                                <td>
+                                    <span class="badge {% if c.status == 'Approved' %}badge-approved{% elif c.status == 'Declined' %}badge-declined{% else %}badge-pending{% endif %}">{{ c.status }}</span>
+                                </td>
                                 <td>
                                     {% if c.status == 'Pending' %}
-                                    <form action="{{ url_for('approve_contrib', contrib_id=c.id) }}" method="POST" style="display:inline;"><button type="submit" class="btn-approve">Approve</button></form>
-                                    <form action="{{ url_for('reject_contrib', contrib_id=c.id) }}" method="POST" style="display:inline;"><button type="submit" class="btn-reject">Reject</button></form>
+                                    <form action="{{ url_for('approve_contrib', contrib_id=c.id) }}" method="POST" class="inline-form"><button type="submit" class="btn-approve">Approve</button></form>
+                                    <form action="{{ url_for('reject_contrib', contrib_id=c.id) }}" method="POST" class="inline-form"><button type="submit" class="btn-reject">Reject</button></form>
                                     {% endif %}
-                                    <form action="{{ url_for('delete_contrib', contrib_id=c.id) }}" method="POST" style="display:inline;"><button type="submit" class="btn-delete">Delete</button></form>
+                                    <form action="{{ url_for('delete_contrib', contrib_id=c.id) }}" method="POST" class="inline-form" onsubmit="return confirm('Delete this contribution?');"><button type="submit" class="btn-delete">Delete</button></form>
                                 </td>
                             </tr>
                             {% endfor %}
                         </tbody>
                     </table>
                 </div>
-            </div>
+            </section>
 
             <!-- Manage Member Loans Section -->
-            <div class="section-box">
+            <section class="section-box">
                 <h3>Manage Member Loans</h3>
                 <div class="table-responsive">
                     <table>
@@ -541,16 +735,18 @@
                             <tr>
                                 <td>{{ loan.user.username }}</td>
                                 <td>{{ loan.date_submitted.strftime('%Y-%m-%d %H:%M') }}</td>
-                                <td>{{ loan.amount }} KES</td>
-                                <td>{{ loan.paid_so_far }} KES</td>
-                                <td>{{ loan.remaining_balance }} KES</td>
-                                <td>{{ loan.status }}</td>
+                                <td>{{ "%.2f"|format(loan.amount) }} KES</td>
+                                <td>{{ "%.2f"|format(loan.paid_so_far) }} KES</td>
+                                <td>{{ "%.2f"|format(loan.remaining_balance) }} KES</td>
+                                <td>
+                                    <span class="badge {% if loan.status == 'Approved' %}badge-approved{% elif loan.status == 'Declined' %}badge-declined{% else %}badge-pending{% endif %}">{{ loan.status }}</span>
+                                </td>
                                 <td>
                                     {% if loan.status == 'Pending' %}
-                                    <form action="{{ url_for('approve_loan', loan_id=loan.id) }}" method="POST" style="display:inline;"><button type="submit" class="btn-approve">Approve</button></form>
-                                    <form action="{{ url_for('reject_loan', loan_id=loan.id) }}" method="POST" style="display:inline;"><button type="submit" class="btn-reject">Reject</button></form>
+                                    <form action="{{ url_for('approve_loan', loan_id=loan.id) }}" method="POST" class="inline-form"><button type="submit" class="btn-approve">Approve</button></form>
+                                    <form action="{{ url_for('reject_loan', loan_id=loan.id) }}" method="POST" class="inline-form"><button type="submit" class="btn-reject">Reject</button></form>
                                     {% endif %}
-                                    <form action="{{ url_for('delete_loan', loan_id=loan.id) }}" method="POST" style="display:inline;" onsubmit="return confirm('Delete this loan?');"><button type="submit" class="btn-delete">Delete</button></form>
+                                    <form action="{{ url_for('delete_loan', loan_id=loan.id) }}" method="POST" class="inline-form" onsubmit="return confirm('Delete this loan?');"><button type="submit" class="btn-delete">Delete</button></form>
                                 </td>
                             </tr>
                             {% else %}
@@ -559,30 +755,32 @@
                         </tbody>
                     </table>
                 </div>
-            </div>
+            </section>
 
             <!-- Publish Announcement Section -->
-            <div class="section-box">
+            <section class="section-box">
                 <h3>Publish Announcement</h3>
                 <form action="{{ url_for('publish_announcement') }}" method="POST" enctype="multipart/form-data">
-                    <input type="text" name="title" placeholder="Announcement Title" required>
-                    <textarea name="content" rows="3" placeholder="Announcement Content" required></textarea>
-                    <label style="font-size: 0.85rem; color: #64748b; display: block; margin-bottom: 5px;">Attach Document (PDF, Word, or Image):</label>
-                    <input type="file" name="file">
+                    <label for="announcement_title">Title:</label>
+                    <input id="announcement_title" type="text" name="title" placeholder="Announcement Title" required>
+                    <label for="announcement_content">Content:</label>
+                    <textarea id="announcement_content" name="content" rows="3" placeholder="Announcement Content" required></textarea>
+                    <label for="announcement_file" style="font-size: 0.85rem; color: var(--muted);">Attach Document (PDF, Word, or Image):</label>
+                    <input id="announcement_file" type="file" name="file">
                     <button type="submit" style="background-color: var(--primary);">Publish Announcement</button>
                 </form>
-            </div>
-        </div>
+            </section>
+        </main>
     </div>
 
     <!-- Profile Picture Upload Modal -->
-    <div id="profileModal" class="modal">
+    <div id="profileModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
         <div class="modal-content">
-            <span class="close-modal" onclick="closeProfileModal()">&times;</span>
-            <h3 style="margin-top: 0;">Update Profile Picture</h3>
+            <span class="close-modal" onclick="closeProfileModal()" aria-label="Close">&times;</span>
+            <h3 id="profileModalTitle" style="margin-top: 0;">Update Profile Picture</h3>
             <form action="{{ url_for('update_profile_pic') }}" method="POST" enctype="multipart/form-data">
-                <label>Select Image File:</label>
-                <input type="file" name="profile_pic" accept="image/*" required>
+                <label for="profile_pic_input">Select Image File:</label>
+                <input id="profile_pic_input" type="file" name="profile_pic" accept="image/*" required>
                 <button type="submit" style="width: 100%; margin-top: 10px; background-color: var(--primary);">Upload Picture</button>
             </form>
         </div>
@@ -595,19 +793,22 @@
         function closeProfileModal() {
             document.getElementById('profileModal').style.display = 'none';
         }
-        window.onclick = function(event) {
-            let modal = document.getElementById('profileModal');
-            if (event.target == modal) {
-                modal.style.display = 'none';
+        window.addEventListener('click', function(event) {
+            const modal = document.getElementById('profileModal');
+            if (event.target === modal) {
+                closeProfileModal();
             }
-        }
-    </script>
-    <script>
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register("{{ url_for('static', filename='sw.js') }}");
         });
-      }
+        window.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape') {
+                closeProfileModal();
+            }
+        });
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register("{{ url_for('static', filename='sw.js') }}");
+            });
+        }
     </script>
 </body>
 </html>

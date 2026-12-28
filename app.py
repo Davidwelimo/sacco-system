@@ -6,7 +6,7 @@ import json
 import os
 import random
 import smtplib
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from email.mime.text import MIMEText
 
 import requests
@@ -74,6 +74,35 @@ MINI_STATEMENT_PERIODS = {
     '4m': ('Last 4 Months', 122),
     '6m': ('Last 6 Months', 183),
 }
+
+
+def utc_now():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def get_mail_credentials():
+    sender_email = os.environ.get('MAIL_USERNAME', 'welimodavid781@gmail.com')
+    sender_password = os.environ.get('MAIL_PASSWORD', '').strip()
+    return sender_email, sender_password
+
+
+def send_email_message(recipient_emails, subject, body):
+    sender_email, sender_password = get_mail_credentials()
+    if not sender_password:
+        raise RuntimeError('MAIL_PASSWORD environment variable is not configured.')
+
+    recipients = [r for r in recipient_emails if r]
+    if not recipients:
+        return
+
+    msg = MIMEText(body)
+    msg['Subject'] = subject
+    msg['From'] = sender_email
+    msg['To'] = ', '.join(recipients)
+
+    with smtplib.SMTP_SSL('smtp.gmail.com', 465, timeout=20) as server:
+        server.login(sender_email, sender_password)
+        server.sendmail(sender_email, recipients, msg.as_string())
 
 
 def allowed_file(filename):
@@ -238,8 +267,137 @@ def trigger_stk_push(
         return False, f'STK Push request error: {e}', None
 
 
+def _fine_value(contrib):
+    return float(contrib.fine_amount) if (contrib.fine_amount and contrib.fine_amount > 0) else float(contrib.amount or 0.0)
+
+
+def get_cumulative_unpaid_fines(user_id):
+    rows = Contribution.query.filter_by(user_id=user_id, account_type='Defaulter Fine').filter(
+        Contribution.status != 'Approved'
+    ).all()
+    return round(sum(_fine_value(r) for r in rows), 2)
+
+
+def _settle_unpaid_fines_for_user(user_id, amount_paid):
+    remaining = round(float(amount_paid or 0.0), 2)
+    if remaining <= 0:
+        return 0.0
+    unpaid_rows = Contribution.query.filter_by(
+        user_id=user_id, account_type='Defaulter Fine'
+    ).filter(Contribution.status != 'Approved').order_by(Contribution.date_made.asc()).all()
+
+    settled = 0.0
+    for row in unpaid_rows:
+        if remaining <= 0:
+            break
+        val = _fine_value(row)
+        if val <= remaining:
+            remaining = round(remaining - val, 2)
+            settled = round(settled + val, 2)
+            row.status = 'Approved'
+        else:
+            leftover = round(val - remaining, 2)
+            settled = round(settled + remaining, 2)
+            row.fine_amount = leftover
+            row.amount = leftover
+            remaining = 0.0
+    return settled
+
+
+def _period_key_for_deadline(package, period_end):
+    if package == 'monthly':
+        return f'monthly-{period_end.year}-{period_end.month:02d}'
+    iso_year, iso_week, _ = period_end.isocalendar()
+    return f'weekly-{iso_year}-W{iso_week:02d}'
+
+
+def accrue_overdue_fines_for_user(user, now=None):
+    if not user or user.username == 'admin':
+        return 0.0
+    now = now or datetime.now()
+    pkg = user.contribution_package or 'weekly'
+    created_total = 0.0
+
+    existing_fines = Contribution.query.filter_by(
+        user_id=user.id, account_type='Defaulter Fine'
+    ).all()
+    existing_methods = {f.payment_method for f in existing_fines if f.payment_method}
+
+    if pkg == 'monthly':
+        cursor = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        for _ in range(6):
+            prev_end = cursor - timedelta(seconds=1)
+            cursor = prev_end.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            key = _period_key_for_deadline('monthly', prev_end)
+            if key in existing_methods:
+                continue
+            period_start = prev_end.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            paid_in_period = db.session.query(func.coalesce(func.sum(Contribution.amount), 0.0)).filter(
+                Contribution.user_id == user.id,
+                Contribution.status == 'Approved',
+                Contribution.account_type.in_(['Package Contribution', 'Weekly Contribution']),
+                Contribution.date_made >= period_start,
+                Contribution.date_made <= prev_end,
+            ).scalar() or 0.0
+            if float(paid_in_period) < WEEKLY_RATE:
+                db.session.add(Contribution(
+                    user_id=user.id,
+                    payment_method=key,
+                    account_type='Defaulter Fine',
+                    amount=MONTHLY_FINE,
+                    fine_amount=MONTHLY_FINE,
+                    status='Pending',
+                    date_made=prev_end,
+                ))
+                existing_methods.add(key)
+                created_total += MONTHLY_FINE
+    else:
+        days_since_sunday = (now.weekday() + 1) % 7
+        last_sunday_end = (now - timedelta(days=days_since_sunday)).replace(
+            hour=23, minute=59, second=59, microsecond=0
+        )
+        if now <= last_sunday_end:
+            last_sunday_end = last_sunday_end - timedelta(days=7)
+
+        for i in range(8):
+            week_end = last_sunday_end - timedelta(weeks=i)
+            key = _period_key_for_deadline('weekly', week_end)
+            if key in existing_methods:
+                continue
+            week_start = (week_end - timedelta(days=6)).replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
+            paid_in_week = db.session.query(func.coalesce(func.sum(Contribution.amount), 0.0)).filter(
+                Contribution.user_id == user.id,
+                Contribution.status == 'Approved',
+                Contribution.account_type.in_(['Package Contribution', 'Weekly Contribution']),
+                Contribution.date_made >= week_start,
+                Contribution.date_made <= week_end,
+            ).scalar() or 0.0
+            if float(paid_in_week) < WEEKLY_RATE:
+                db.session.add(Contribution(
+                    user_id=user.id,
+                    payment_method=key,
+                    account_type='Defaulter Fine',
+                    amount=WEEKLY_FINE,
+                    fine_amount=WEEKLY_FINE,
+                    status='Pending',
+                    date_made=week_end,
+                ))
+                existing_methods.add(key)
+                created_total += WEEKLY_FINE
+
+    if created_total > 0:
+        db.session.commit()
+    return created_total
+
+
 def _approve_single_contribution(contrib):
     if not contrib or contrib.status == 'Approved':
+        return
+
+    if contrib.account_type == 'Defaulter Fine':
+        contrib.status = 'Approved'
         return
 
     if contrib.account_type == 'Wallet Top-up':
@@ -330,7 +488,6 @@ def get_next_deadline(package, now=None):
             )
         return deadline
 
-    # Default 'weekly': Sunday 23:59:59 (Monday=0 ... Sunday=6)
     days_until_sunday = (6 - now.weekday()) % 7
     deadline = (now + timedelta(days=days_until_sunday)).replace(
         hour=23, minute=59, second=59, microsecond=0
@@ -366,7 +523,6 @@ def is_past_deadline(package, now=None):
         )
         return now > deadline
 
-    # Default 'weekly': past most recent Sunday 23:59:59 (Monday=0 ... Sunday=6)
     days_since_sunday = (now.weekday() + 1) % 7
     last_sunday_deadline = (now - timedelta(days=days_since_sunday)).replace(
         hour=23, minute=59, second=59, microsecond=0
@@ -380,11 +536,12 @@ def calculate_fine(package, now=None):
     return MONTHLY_FINE if package == 'monthly' else WEEKLY_FINE
 
 
-def split_payment(amount_paid, weeks_count, package, now=None):
+def split_payment(amount_paid, weeks_count, package, now=None, cumulative_unpaid_fines=0.0):
     weeks = max(1, int(weeks_count))
     weekly_due = weeks * WEEKLY_RATE
     collateral_due = (weeks // 2) * COLLATERAL_RATE
-    fine_due = calculate_fine(package, now)
+    current_period_fine = calculate_fine(package, now)
+    fine_due = round(max(float(cumulative_unpaid_fines or 0.0), current_period_fine), 2)
 
     total_expected = weekly_due + collateral_due + fine_due
     extra_to_wallet = max(0.0, round(amount_paid - total_expected, 2))
@@ -399,11 +556,13 @@ def split_payment(amount_paid, weeks_count, package, now=None):
 
 
 def record_split_contribution(user, amount_paid, weeks_count=1, payment_method='Mpesa', status='Pending'):
+    accrue_overdue_fines_for_user(user)
     pkg = user.contribution_package or 'weekly'
-    split = split_payment(amount_paid, weeks_count, pkg)
+    cumulative_unpaid = get_cumulative_unpaid_fines(user.id)
+    split = split_payment(amount_paid, weeks_count, pkg, cumulative_unpaid_fines=cumulative_unpaid)
 
     if amount_paid < split['total_expected']:
-        return None, [], f"Minimum required (including fine) is {split['total_expected']:.2f} KES."
+        return None, [], f"Minimum required (including cumulative fines) is {split['total_expected']:.2f} KES."
 
     entries = []
     if split['weekly_amount'] > 0:
@@ -423,6 +582,8 @@ def record_split_contribution(user, amount_paid, weeks_count=1, payment_method='
             status=status,
         ))
     if split['fine_amount'] > 0:
+        if status == 'Approved':
+            _settle_unpaid_fines_for_user(user.id, split['fine_amount'])
         entries.append(Contribution(
             user_id=user.id,
             payment_method=payment_method,
@@ -533,6 +694,18 @@ def is_ajax_request():
     )
 
 
+def parse_optional_datetime(date_str):
+    date_str = (date_str or '').strip()
+    if not date_str:
+        return datetime.now()
+    for fmt in ('%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M', '%Y-%m-%d'):
+        try:
+            return datetime.strptime(date_str, fmt)
+        except ValueError:
+            continue
+    return None
+
+
 with app.app_context():
     db.create_all()
     existing_admin = User.query.filter_by(username='admin').first()
@@ -582,8 +755,8 @@ def index():
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
-        username = request.form.get('username')
-        password = request.form.get('password')
+        username = (request.form.get('username') or '').strip()
+        password = request.form.get('password') or ''
         user = User.query.filter_by(username=username).first()
 
         if user and check_password_hash(user.password, password):
@@ -732,7 +905,7 @@ def mini_statement():
         period_key = '1m'
 
     period_label, days_back = MINI_STATEMENT_PERIODS[period_key]
-    now = datetime.utcnow()
+    now = utc_now()
     cutoff = now - timedelta(days=days_back)
 
     rows = [
@@ -753,10 +926,10 @@ def mini_statement():
                 c.date_made.strftime('%Y-%m-%d %H:%M'),
                 c.account_type,
                 c.payment_method,
-                f"{c.amount:.2f}",
+                f'{c.amount:.2f}',
                 c.status,
             ])
-        filename = f"mini_statement_{user.username}_{period_key}.csv"
+        filename = f'mini_statement_{user.username}_{period_key}.csv'
         return Response(
             buf.getvalue(),
             mimetype='text/csv',
@@ -800,9 +973,9 @@ def change_password():
         return redirect(url_for('login'))
 
     if request.method == 'POST':
-        current_password = request.form.get('current_password')
-        new_password = request.form.get('new_password')
-        confirm_password = request.form.get('confirm_password')
+        current_password = request.form.get('current_password') or ''
+        new_password = request.form.get('new_password') or ''
+        confirm_password = request.form.get('confirm_password') or ''
 
         if not check_password_hash(user.password, current_password):
             flash('Current password is incorrect.')
@@ -826,34 +999,25 @@ def change_password():
 @app.route('/forgot_password', methods=['GET', 'POST'])
 def forgot_password():
     if request.method == 'POST':
-        identifier = request.form.get('username')
+        identifier = (request.form.get('username') or '').strip()
         user = User.query.filter((User.username == identifier) | (User.email == identifier)).first()
         if user:
             code = str(random.randint(100000, 999999))
             user.reset_otp = code
             user.reset_otp_requested = True
-            user.otp_expiry = datetime.utcnow() + timedelta(minutes=15)
+            user.otp_expiry = utc_now() + timedelta(minutes=15)
             db.session.commit()
 
             try:
-                sender_email = os.environ.get('MAIL_USERNAME', 'welimodavid781@gmail.com')
-                sender_password = os.environ.get('MAIL_PASSWORD', 'ghdtalvrietsjobb')
-
-                msg = MIMEText(
-                    f"Hello {user.username},\n\nYour password reset OTP is: {code}\n"
-                    f"It is valid for 15 minutes.\n\nRegards,\nSACCO Administration"
+                send_email_message(
+                    [user.email],
+                    'Password Reset OTP - SACCO System',
+                    f'Hello {user.username},\n\nYour password reset OTP is: {code}\n'
+                    f'It is valid for 15 minutes.\n\nRegards,\nSACCO Administration',
                 )
-                msg['Subject'] = 'Password Reset OTP - SACCO System'
-                msg['From'] = sender_email
-                msg['To'] = user.email
-
-                with smtplib.SMTP_SSL('smtp.gmail.com', 465) as server:
-                    server.login(sender_email, sender_password)
-                    server.sendmail(sender_email, user.email, msg.as_string())
-
-                flash(f"An OTP has been automatically sent to your email ({user.email}).")
+                flash(f'An OTP has been automatically sent to your email ({user.email}).')
             except Exception as e:
-                flash(f"Failed to email OTP: {str(e)}. (Debug OTP: {code})")
+                flash(f'Failed to email OTP: {str(e)}.')
 
             return redirect(url_for('reset_password_otp'))
         flash('No account found with that username or email.')
@@ -863,12 +1027,12 @@ def forgot_password():
 @app.route('/reset_password_otp', methods=['GET', 'POST'])
 def reset_password_otp():
     if request.method == 'POST':
-        username = request.form.get('username')
-        otp = request.form.get('otp')
-        new_password = request.form.get('new_password')
+        username = (request.form.get('username') or '').strip()
+        otp = (request.form.get('otp') or '').strip()
+        new_password = request.form.get('new_password') or ''
         user = User.query.filter_by(username=username).first()
         if user and user.reset_otp_requested and user.reset_otp == otp:
-            if user.otp_expiry and datetime.utcnow() > user.otp_expiry:
+            if user.otp_expiry and utc_now() > user.otp_expiry:
                 flash('OTP has expired. Please request a new one.')
                 return redirect(url_for('forgot_password'))
             user.password = generate_password_hash(new_password, method='scrypt')
@@ -897,28 +1061,19 @@ def admin_generate_otp(user_id):
     code = str(random.randint(100000, 999999))
     target_user.reset_otp = code
     target_user.reset_otp_requested = True
-    target_user.otp_expiry = datetime.utcnow() + timedelta(minutes=15)
+    target_user.otp_expiry = utc_now() + timedelta(minutes=15)
     db.session.commit()
 
     try:
-        sender_email = os.environ.get('MAIL_USERNAME', 'welimodavid781@gmail.com')
-        sender_password = os.environ.get('MAIL_PASSWORD', 'ghdtalvrietsjobb')
-
-        msg = MIMEText(
-            f"Hello {target_user.username},\n\nYour password reset OTP is: {code}\n"
-            f"It is valid for 15 minutes.\n\nRegards,\nSACCO Administration"
+        send_email_message(
+            [target_user.email],
+            'Password Reset OTP - SACCO System',
+            f'Hello {target_user.username},\n\nYour password reset OTP is: {code}\n'
+            f'It is valid for 15 minutes.\n\nRegards,\nSACCO Administration',
         )
-        msg['Subject'] = 'Password Reset OTP - SACCO System'
-        msg['From'] = sender_email
-        msg['To'] = target_user.email
-
-        with smtplib.SMTP_SSL('smtp.gmail.com', 465) as server:
-            server.login(sender_email, sender_password)
-            server.sendmail(sender_email, target_user.email, msg.as_string())
-
-        flash(f"OTP successfully generated and emailed to {target_user.email}.")
+        flash(f'OTP successfully generated and emailed to {target_user.email}.')
     except Exception as e:
-        flash(f"OTP generated for {target_user.username}: {code} (Email dispatch failed: {str(e)})")
+        flash(f'OTP generated for {target_user.username} (Email dispatch failed: {str(e)})')
 
     return redirect(url_for('admin'))
 
@@ -946,7 +1101,7 @@ def delete_user(user_id):
 
     db.session.delete(target_user)
     db.session.commit()
-    flash(f"User {target_user.username} has been removed from the system.")
+    flash(f'User {target_user.username} has been removed from the system.')
     return redirect(url_for('admin'))
 
 
@@ -1060,23 +1215,13 @@ def admin_record_payment():
     if payment_method not in ('Cash', 'Mpesa', 'Bank', 'Wallet'):
         payment_method = 'Cash'
 
-    date_made = datetime.now()
-    date_str = (request.form.get('date_made') or '').strip()
-    if date_str:
-        parsed_date = None
-        for fmt in ('%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M', '%Y-%m-%d'):
-            try:
-                parsed_date = datetime.strptime(date_str, fmt)
-                break
-            except ValueError:
-                continue
-        if not parsed_date:
-            flash('Invalid payment date format.')
-            return redirect(url_for('admin'))
-        date_made = parsed_date
+    date_made = parse_optional_datetime(request.form.get('date_made'))
+    if not date_made:
+        flash('Invalid payment date format.')
+        return redirect(url_for('admin'))
 
     if payment_method == 'Wallet' and (member.wallet_balance or 0.0) < amount:
-        flash(f"{member.username} has insufficient Wallet balance ({member.wallet_balance or 0.0:.2f} KES).")
+        flash(f'{member.username} has insufficient Wallet balance ({member.wallet_balance or 0.0:.2f} KES).')
         return redirect(url_for('admin'))
 
     if payment_method == 'Wallet':
@@ -1105,6 +1250,52 @@ def admin_record_payment():
     return redirect(url_for('admin'))
 
 
+@app.route('/admin/add_fine', methods=['POST'])
+def admin_add_fine():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    admin_user = db.session.get(User, session['user_id'])
+    if not admin_user or admin_user.username != 'admin':
+        flash('Unauthorized access.')
+        return redirect(url_for('dashboard'))
+
+    try:
+        member_id = int(request.form.get('user_id'))
+        amount = float(request.form.get('amount'))
+        if amount <= 0:
+            raise ValueError()
+    except (ValueError, TypeError):
+        flash('Please select a valid member and enter a positive fine amount.')
+        return redirect(url_for('admin'))
+
+    member = db.session.get(User, member_id)
+    if not member or member.username == 'admin':
+        flash('Member account not found.')
+        return redirect(url_for('admin'))
+
+    reason = (request.form.get('reason') or 'manual').strip()[:60]
+    date_made = parse_optional_datetime(request.form.get('date_made'))
+    if not date_made:
+        flash('Invalid fine date format.')
+        return redirect(url_for('admin'))
+
+    fine_amt = round(amount, 2)
+    fine_row = Contribution(
+        user_id=member.id,
+        payment_method=f"manual-{reason}-{date_made.strftime('%Y%m%d%H%M%S')}",
+        account_type='Defaulter Fine',
+        amount=fine_amt,
+        fine_amount=fine_amt,
+        status='Pending',
+        date_made=date_made,
+    )
+    db.session.add(fine_row)
+    db.session.commit()
+
+    flash(f'Added {fine_amt:.2f} KES defaulter fine to {member.username}.')
+    return redirect(url_for('admin'))
+
+
 @app.route('/admin/drop_fine/<int:contrib_id>', methods=['POST'])
 def admin_drop_fine(contrib_id):
     if 'user_id' not in session:
@@ -1121,14 +1312,14 @@ def admin_drop_fine(contrib_id):
 
     uid = contrib.user_id
     member = db.session.get(User, uid)
-    member_name = member.username if member else f"User #{uid}"
-    dropped_amount = contrib.fine_amount if (contrib.fine_amount and contrib.fine_amount > 0) else contrib.amount
+    member_name = member.username if member else f'User #{uid}'
+    dropped_amount = _fine_value(contrib)
 
     db.session.delete(contrib)
     db.session.commit()
     update_user_balances(uid)
 
-    flash(f"Dropped {dropped_amount:.2f} KES defaulter fine for {member_name}.")
+    flash(f'Dropped {dropped_amount:.2f} KES defaulter fine for {member_name}.')
     return redirect(url_for('admin'))
 
 
@@ -1200,6 +1391,8 @@ def mpesa_callback():
                 tx.status = 'Completed'
                 for cid in contrib_ids:
                     contrib = db.session.get(Contribution, cid)
+                    if contrib and contrib.account_type == 'Defaulter Fine':
+                        _settle_unpaid_fines_for_user(contrib.user_id, _fine_value(contrib))
                     _approve_single_contribution(contrib)
                 db.session.commit()
                 update_user_balances(tx.user_id)
@@ -1227,8 +1420,9 @@ def monthly_report():
         flash('Unauthorized access.')
         return redirect(url_for('dashboard'))
 
-    selected_month = request.args.get('month', datetime.utcnow().month, type=int)
-    selected_year = request.args.get('year', datetime.utcnow().year, type=int)
+    now_utc = utc_now()
+    selected_month = request.args.get('month', now_utc.month, type=int)
+    selected_year = request.args.get('year', now_utc.year, type=int)
 
     contributions = Contribution.query.options(db.joinedload(Contribution.user)).filter(
         extract('month', Contribution.date_made) == selected_month,
@@ -1311,26 +1505,25 @@ TRANSACTION DETAILS:
                 f"{c.account_type} | {c.amount:.2f} KES\n"
             )
 
-    report_summary += "\nRegards,\nSACCO Administration"
+    report_summary += '\nRegards,\nSACCO Administration'
 
-    members = User.query.all()
+    recipient_emails = [m.email for m in User.query.all() if m.email]
 
     try:
-        sender_email = os.environ.get('MAIL_USERNAME', 'welimodavid781@gmail.com')
-        sender_password = os.environ.get('MAIL_PASSWORD', 'ghdtalvrietsjobb')
+        sender_email, sender_password = get_mail_credentials()
+        if not sender_password:
+            raise RuntimeError('MAIL_PASSWORD environment variable is not configured.')
 
-        with smtplib.SMTP_SSL('smtp.gmail.com', 465) as server:
+        with smtplib.SMTP_SSL('smtp.gmail.com', 465, timeout=20) as server:
             server.login(sender_email, sender_password)
-            for member in members:
-                if member.email:
-                    msg = MIMEText(
-                        f"Hello {member.username},\n\n"
-                        f"Please find below the monthly general report for {month}/{year}:\n{report_summary}"
-                    )
-                    msg['Subject'] = f'Monthly General Report ({month}/{year}) - SACCO System'
-                    msg['From'] = sender_email
-                    msg['To'] = member.email
-                    server.sendmail(sender_email, member.email, msg.as_string())
+            for email in recipient_emails:
+                msg = MIMEText(
+                    f'Please find below the monthly general report for {month}/{year}:\n{report_summary}'
+                )
+                msg['Subject'] = f'Monthly General Report ({month}/{year}) - SACCO System'
+                msg['From'] = sender_email
+                msg['To'] = email
+                server.sendmail(sender_email, email, msg.as_string())
 
         flash(f'Monthly report for {month}/{year} successfully emailed to all members!')
     except Exception as e:
@@ -1342,10 +1535,10 @@ TRANSACTION DETAILS:
 @app.route('/register', methods=['GET', 'POST'])
 def register():
     if request.method == 'POST':
-        username = request.form.get('username')
-        email = request.form.get('email')
-        phone_number = request.form.get('phone_number')
-        password = request.form.get('password')
+        username = (request.form.get('username') or '').strip()
+        email = (request.form.get('email') or '').strip()
+        phone_number = (request.form.get('phone_number') or '').strip()
+        password = request.form.get('password') or ''
         role = request.form.get('role')
         package = request.form.get('contribution_package', 'weekly')
 
@@ -1410,10 +1603,13 @@ def dashboard():
             flash('Announcement broadcasted successfully.')
         return redirect(url_for('dashboard'))
 
+    accrue_overdue_fines_for_user(user)
     pkg = user.contribution_package or 'weekly'
     late_status = is_contribution_late(pkg)
     current_fine = calculate_fine(pkg)
-    min_amount = WEEKLY_RATE + current_fine
+    cumulative_unpaid_fines = get_cumulative_unpaid_fines(user.id)
+    effective_fine_due = max(cumulative_unpaid_fines, current_fine)
+    min_amount = WEEKLY_RATE + effective_fine_due
     deadline_info = get_deadline_info(pkg)
     can_change_pkg, pkg_lock_until = can_change_package(user)
     if impersonating:
@@ -1449,8 +1645,9 @@ def dashboard():
         feedbacks=feedbacks,
         announcements=announcements,
         min_amount=min_amount,
-        is_late_status=late_status,
+        is_late_status=late_status or cumulative_unpaid_fines > 0,
         current_fine=current_fine,
+        cumulative_unpaid_fines=cumulative_unpaid_fines,
         mpesa_till_number=till_number,
         stk_push_enabled=bool(till_number),
         deadline_info=deadline_info,
@@ -1474,10 +1671,10 @@ def update_profile_pic():
         upload_dir = os.path.join(app.root_path, UPLOAD_FOLDER)
         os.makedirs(upload_dir, exist_ok=True)
 
-        filename = secure_filename(f"user_{user.id}_{file.filename}")
+        filename = secure_filename(f'user_{user.id}_{file.filename}')
         file.save(os.path.join(upload_dir, filename))
 
-        user.profile_pic = f"uploads/{filename}"
+        user.profile_pic = f'uploads/{filename}'
         db.session.commit()
         flash('Profile picture successfully updated!')
     else:
@@ -1701,22 +1898,14 @@ def request_loan():
         recipient_emails = ['chairman@sacco.com', 'finance@sacco.com']
 
     try:
-        sender_email = os.environ.get('MAIL_USERNAME', 'welimodavid781@gmail.com')
-        sender_password = os.environ.get('MAIL_PASSWORD', 'ghdtalvrietsjobb')
-
-        msg = MIMEText(
-            f"Hello,\n\nA new loan request of {amount:.2f} KES has been submitted by {user.username}.\n"
-            f"Reason: {reason}\n\nPlease check the admin dashboard to review."
+        send_email_message(
+            recipient_emails,
+            f'New Loan Request - {user.username}',
+            f'Hello,\n\nA new loan request of {amount:.2f} KES has been submitted by {user.username}.\n'
+            f'Reason: {reason}\n\nPlease check the admin dashboard to review.',
         )
-        msg['Subject'] = f'New Loan Request - {user.username}'
-        msg['From'] = sender_email
-        msg['To'] = ", ".join(recipient_emails)
-
-        with smtplib.SMTP_SSL('smtp.gmail.com', 465) as server:
-            server.login(sender_email, sender_password)
-            server.sendmail(sender_email, recipient_emails, msg.as_string())
     except Exception as e:
-        print(f"Email failed: {e}")
+        print(f'Email failed: {e}')
 
     flash('Loan request submitted successfully and notifications sent to leadership.')
     return redirect(url_for('dashboard'))
@@ -1757,7 +1946,7 @@ def publish_announcement():
         os.makedirs(upload_dir, exist_ok=True)
         filename = secure_filename(file.filename)
         file.save(os.path.join(upload_dir, filename))
-        file_url = f"uploads/{filename}"
+        file_url = f'uploads/{filename}'
     db.session.add(
         Announcement(title=title, content=content, file_path=file_url, publisher_id=publisher_user.id)
     )
@@ -1783,6 +1972,8 @@ def approve_contrib(contrib_id):
         flash('Contribution is already approved.')
         return redirect(url_for('admin'))
 
+    if contrib.account_type == 'Defaulter Fine':
+        _settle_unpaid_fines_for_user(contrib.user_id, _fine_value(contrib))
     _approve_single_contribution(contrib)
     db.session.commit()
     update_user_balances(contrib.user_id)
@@ -1901,9 +2092,9 @@ def update_role(user_id):
     if new_role in valid_roles:
         target_user.role = new_role
         db.session.commit()
-        flash(f"Role updated successfully for {target_user.username}.")
+        flash(f'Role updated successfully for {target_user.username}.')
     else:
-        flash("Invalid role selected.")
+        flash('Invalid role selected.')
 
     return redirect(url_for('admin'))
 
@@ -1920,10 +2111,10 @@ def switch_role():
     if selected_role in LEADERSHIP_ROLES:
         user.role = selected_role
         db.session.commit()
-        flash(f"Successfully switched view to {selected_role}.")
+        flash(f'Successfully switched view to {selected_role}.')
         return redirect(url_for('admin'))
 
-    flash("Invalid role selected.")
+    flash('Invalid role selected.')
     return redirect(url_for('dashboard'))
 
 
@@ -1936,8 +2127,8 @@ def profile():
         return redirect(url_for('login'))
 
     if request.method == 'POST':
-        email = request.form.get('email')
-        phone_number = request.form.get('phone_number')
+        email = (request.form.get('email') or '').strip()
+        phone_number = (request.form.get('phone_number') or '').strip()
 
         existing_email = User.query.filter_by(email=email).first()
         if existing_email and existing_email.id != user.id:
@@ -1968,15 +2159,19 @@ def admin():
         flash('Unauthorized access. Please log in with the admin account.')
         return redirect(url_for('dashboard'))
 
+    members = User.query.all()
+    for m in members:
+        accrue_overdue_fines_for_user(m)
+
     all_contribs = Contribution.query.options(db.joinedload(Contribution.user)).order_by(Contribution.date_made.desc()).all()
     all_loans = get_all_admin_loans()
     feedbacks = Feedback.query.filter_by(deleted_by_admin=False).order_by(Feedback.date_submitted.desc()).all()
-    members = User.query.all()
     announcements = Announcement.query.order_by(Announcement.date_posted.desc()).all()
 
     active_fines = [
         c for c in all_contribs
-        if c.account_type == 'Defaulter Fine' or (c.fine_amount and c.fine_amount > 0)
+        if (c.account_type == 'Defaulter Fine' or (c.fine_amount and c.fine_amount > 0))
+        and c.status != 'Approved'
     ]
 
     approved_contribs = [c for c in all_contribs if c.status == 'Approved']
@@ -1985,7 +2180,7 @@ def admin():
     total_savings = sum(c.amount for c in approved_contribs if c.account_type == 'Personal Savings')
     total_collateral = sum(c.amount for c in approved_contribs if c.account_type == 'Collateral Damage')
     total_repayment = sum(c.amount for c in approved_contribs if c.account_type == 'Loan Repayment')
-    total_fines = sum(c.amount for c in approved_contribs if c.account_type == 'Defaulter Fine')
+    total_unpaid_fines = round(sum(_fine_value(c) for c in active_fines), 2)
 
     wallet_transfers = [c for c in all_contribs if c.account_type == 'Wallet Top-up']
     total_wallet_topups = sum(c.amount for c in approved_contribs if c.account_type == 'Wallet Top-up')
@@ -2002,6 +2197,9 @@ def admin():
         c_bal = sum(c.amount for c in m_contribs if c.account_type == 'Collateral Damage')
         r_bal = sum(c.amount for c in m_contribs if c.account_type == 'Loan Repayment')
         tot_bal = w_bal + s_bal + c_bal + r_bal
+        m_unpaid_fines = round(
+            sum(_fine_value(c) for c in active_fines if c.user_id == m.id), 2
+        )
 
         member_summaries.append({
             'user': m,
@@ -2015,6 +2213,7 @@ def admin():
             'collateral_total': c_bal,
             'loan_repayment_balance': r_bal,
             'loan_repayment_total': r_bal,
+            'unpaid_fines': m_unpaid_fines,
             'total_balance': tot_bal,
             'grand_total': tot_bal,
             'account_status': 'Active',
@@ -2034,7 +2233,8 @@ def admin():
         total_savings=total_savings,
         total_collateral=total_collateral,
         total_repayment=total_repayment,
-        total_fines=total_fines,
+        total_fines=total_unpaid_fines,
+        total_unpaid_fines=total_unpaid_fines,
         wallet_transfers=wallet_transfers,
         total_wallet_topups=total_wallet_topups,
         grand_total=grand_total,
@@ -2046,4 +2246,4 @@ def admin():
 
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(debug=os.environ.get('FLASK_DEBUG', 'false').lower() == 'true')
