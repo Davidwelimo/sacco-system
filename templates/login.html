@@ -11,30 +11,38 @@
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}">
     <style>
         * { box-sizing: border-box; }
-        body { 
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
-            background-color: #f8fafc; 
-            display: flex; 
-            justify-content: center; 
-            align-items: center; 
-            min-height: 100vh; 
-            margin: 0; 
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #0f172a;
+            background-image:
+                linear-gradient(rgba(15, 23, 42, 0.58), rgba(15, 23, 42, 0.68)),
+                url("{{ url_for('static', filename='images/land-inspection-bg.jpg') }}");
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
             padding: 1rem;
         }
-        .card { 
-            background: white; 
-            padding: 2rem; 
-            border-radius: 8px; 
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1); 
-            width: 100%; 
-            max-width: 400px; 
-            border: 1px solid #e2e8f0; 
+        .card {
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(6px);
+            padding: 2rem;
+            border-radius: 8px;
+            box-shadow: 0 14px 32px rgba(0, 0, 0, 0.35);
+            width: 100%;
+            max-width: 400px;
+            border: 1px solid #e2e8f0;
         }
         h2 { color: #1e3a8a; margin-top: 0; }
         .alert { background: #dbeafe; color: #1e40af; padding: 10px; border-radius: 4px; margin-bottom: 1rem; font-size: 0.9rem; }
         .form-group { margin-bottom: 1rem; }
         label { display: block; margin-bottom: 0.5rem; font-weight: 500; color: #334155; }
-        input { width: 100%; padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 4px; }
+        input { width: 100%; padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; }
         button { width: 100%; background-color: #1e3a8a; color: white; border: none; padding: 0.75rem; border-radius: 4px; font-weight: 600; cursor: pointer; margin-top: 1rem; }
         button:hover { background-color: #1d4ed8; }
         .links { margin-top: 1rem; text-align: center; font-size: 0.9rem; }
@@ -43,6 +51,7 @@
         .links a:hover { text-decoration: underline; }
 
         @media (max-width: 480px) {
+            body { background-attachment: scroll; }
             .card { padding: 1.25rem; }
         }
     </style>
@@ -57,12 +66,12 @@
         {% endwith %}
         <form method="POST">
             <div class="form-group">
-                <label>Username</label>
-                <input type="text" name="username" required>
+                <label for="username">Username</label>
+                <input id="username" type="text" name="username" required autofocus>
             </div>
             <div class="form-group">
-                <label>Password</label>
-                <input type="password" name="password" required>
+                <label for="password">Password</label>
+                <input id="password" type="password" name="password" required>
             </div>
             <button type="submit">Login</button>
         </form>
